@@ -1,0 +1,70 @@
+{
+  "ready": true,
+  "source": "suggested",
+  "glossary": {
+    "customer": "A customer is an account (print shop client), not a contact person.",
+    "invoice": "A purchase / invoice is a posted invoice row in invoicebase that also exists in the invoice table. Estimates live in the same invoicebase table but are linked via the estimate table and must be excluded.",
+    "spend": "Amount a customer spent on an invoice is invoicebase.grandtotal (includes tax).",
+    "invoice_date": "The date a sale happened is invoicebase.pickupdate (when the job was picked up / posted). Do not use invoicecreated for spend-over-time unless asked.",
+    "postage": "Postage is money customers paid us to put postage on their mailings. It is a sales category named Postage (nonsale). Use usedsalescategory.amount joined to salescategory.",
+    "outside_sales": "Outside sales is brokered / outsourced work we sold but did not produce in-house: sales categories Brokered Printing and Outside Bindery.",
+    "sales": "Sales (in-house) is usedsalescategory amounts whose sales category is not nonsale and is not Brokered Printing or Outside Bindery."
+  },
+  "entities": {
+    "customer": {
+      "table": "account",
+      "idColumn": "id",
+      "nameColumn": "title",
+      "codeColumn": "accountid",
+      "filters": ["COALESCE(isdeleted, false) = false"]
+    },
+    "invoice": {
+      "table": "invoicebase",
+      "alias": "i",
+      "idColumn": "id",
+      "numberColumn": "invoicenumber",
+      "titleColumn": "name",
+      "amountColumn": "grandtotal",
+      "dateColumn": "pickupdate",
+      "customerFk": "account_id",
+      "postedJoin": "JOIN invoice inv ON inv.id = i.id AND COALESCE(inv.isdeleted, false) = false",
+      "filters": [
+        "COALESCE(i.voided, false) = false",
+        "COALESCE(i.isdeleted, false) = false"
+      ]
+    },
+    "estimate": {
+      "table": "estimate",
+      "note": "Rows in invoicebase whose id is in estimate are quotes, not purchases."
+    }
+  },
+  "metrics": {
+    "sales": {
+      "label": "Sales",
+      "description": "In-house product sales excluding postage and outside/brokered work",
+      "sql": "SUM(usc.amount) FILTER (WHERE COALESCE(sc.nonsale, false) = false AND sc.name NOT IN ('Brokered Printing', 'Outside Bindery'))"
+    },
+    "postage": {
+      "label": "Postage",
+      "description": "Postage customers paid through us",
+      "sql": "SUM(usc.amount) FILTER (WHERE sc.name = 'Postage')"
+    },
+    "outside_sales": {
+      "label": "Outside Sales",
+      "description": "Brokered Printing + Outside Bindery sold to customers",
+      "sql": "SUM(usc.amount) FILTER (WHERE sc.name IN ('Brokered Printing', 'Outside Bindery'))"
+    }
+  },
+  "joins": {
+    "invoice_sales_breakdown": "JOIN usedsalescategory usc ON usc.parentinvoice_id = i.id AND COALESCE(usc.isdeleted, false) = false JOIN salescategory sc ON sc.id = usc.salescategory_id"
+  },
+  "answers": {
+    "customer_table": "account (title = name, accountid = customer number)",
+    "invoice_table": "invoicebase INNER JOIN invoice — not estimates, not voided, not deleted",
+    "invoice_date": "pickupdate",
+    "spend_amount": "grandtotal",
+    "postage": "salescategory.name = 'Postage' via usedsalescategory",
+    "outside_sales": "salescategory.name IN ('Brokered Printing', 'Outside Bindery')",
+    "sales": "usedsalescategory amounts that are not nonsale and not those outside categories"
+  }
+}
