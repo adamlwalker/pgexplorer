@@ -344,6 +344,9 @@ export function createApp({ mode = "desktop" } = {}) {
 
   const dist = path.join(ROOT, "dist");
   const cfg = loadAppConfig();
+  app.get("/guide.html", (_req, res) => {
+    res.sendFile(path.join(ROOT, "guide.html"));
+  });
   if (cfg.server.serveUi && fs.existsSync(dist)) {
     app.use(express.static(dist));
     app.get(/.*/, (_req, res) => {

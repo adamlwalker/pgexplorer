@@ -53,6 +53,7 @@ export function authMiddleware(req, res, next) {
   const cfg = loadAppConfig();
   const open =
     req.path === "/api/health" ||
+    req.path === "/guide.html" ||
     req.path === "/api/auth/login" ||
     req.path === "/api/auth/entra/login" ||
     req.path === "/api/auth/entra/callback" ||

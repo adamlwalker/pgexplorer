@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { compileIntent } from "../server/intents.js";
+import { compileIntent, parseNameClauses } from "../server/intents.js";
 import { loadSuggestedMapping } from "../server/mapping.js";
 
 const mapping = loadSuggestedMapping();
@@ -26,6 +26,13 @@ test("monthly three line intent", () => {
 
 test("unknown question is not compiled", () => {
   assert.equal(compileIntent("what is the weather", mapping), null);
+});
+
+test("parseNameClauses picks exclude lists and ignores metric words", () => {
+  const a = parseNameClauses("Not including volvo what customers have a 90 day balance?");
+  assert.deepEqual(a.exclude, ["volvo"]);
+  const b = parseNameClauses("top 10 this year excluding postage");
+  assert.deepEqual(b.exclude, []);
 });
 
 test("top customers this year", () => {
@@ -88,6 +95,20 @@ test("90 day past due", () => {
   const plan = compileIntent("Which accounts have a 90-day past due balance?", mapping);
   assert.ok(plan);
   assert.match(plan.sql, /balance90day/i);
+  assert.doesNotMatch(plan.sql, /NOT LIKE/i);
+});
+
+test("90 day past due excluding volvo drops the name filter into SQL", () => {
+  for (const q of [
+    "Which accounts have a 90-day past due balance that don't have Volvo or VOLVO in the customer name?",
+    "Not including volvo what customers have a 90 day balance?",
+  ]) {
+    const plan = compileIntent(q, mapping);
+    assert.ok(plan, q);
+    assert.match(plan.sql, /balance90day/i);
+    assert.match(plan.sql, /NOT LIKE '%volvo%'/i);
+    assert.match(plan.title, /excluding volvo/i);
+  }
 });
 
 test("counter invoices last 24 hours", () => {

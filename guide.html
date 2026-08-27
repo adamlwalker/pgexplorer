@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PG Explorer — shop guide</title>
+  <style>
+    :root {
+      --ink: #1a1916;
+      --soft: #4a463e;
+      --paper: #f3ece1;
+      --cream: #fff8ee;
+      --rule: #d3c7b4;
+      --accent: #9a3412;
+      --moss: #3f6b4b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font: 17px/1.5 "Segoe UI", "IBM Plex Sans", sans-serif;
+      color: var(--ink);
+      background: var(--paper);
+    }
+    .wrap { max-width: 720px; margin: 0 auto; padding: 32px 22px 64px; }
+    h1 { font-size: 28px; margin: 0 0 6px; }
+    .lede { color: var(--soft); margin: 0 0 22px; font-size: 18px; }
+    .jump {
+      display: flex; flex-wrap: wrap; gap: 8px;
+      margin: 0 0 28px;
+    }
+    .jump a {
+      background: var(--cream);
+      border: 1px solid var(--rule);
+      border-radius: 999px;
+      padding: 6px 12px;
+      color: var(--accent);
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 600;
+    }
+    h2 {
+      font-size: 20px;
+      margin: 28px 0 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--rule);
+    }
+    h2:first-of-type { border-top: 0; padding-top: 0; }
+    p, li { color: var(--ink); }
+    ol, ul { padding-left: 22px; }
+    li { margin: 6px 0; }
+    .card {
+      background: var(--cream);
+      border: 1px solid var(--rule);
+      border-radius: 10px;
+      padding: 14px 16px;
+      margin: 12px 0;
+    }
+    .card strong { color: var(--accent); }
+    code {
+      font-family: ui-monospace, "IBM Plex Mono", monospace;
+      font-size: 0.92em;
+      background: #fff;
+      border: 1px solid var(--rule);
+      border-radius: 4px;
+      padding: 1px 5px;
+    }
+    .ok { color: var(--moss); font-weight: 700; }
+    .bad { color: #8f1d1d; font-weight: 700; }
+    footer { margin-top: 36px; color: var(--soft); font-size: 14px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>PG Explorer</h1>
+    <p class="lede">A browser tool for CopyQuik’s PrintSmith data. Look things up without waiting on a Crystal report.</p>
+
+    <nav class="jump">
+      <a href="#open">Open it</a>
+      <a href="#ask">Ask</a>
+      <a href="#manuals">Manuals</a>
+      <a href="#reports">Reports</a>
+      <a href="#alerts">Alerts</a>
+      <a href="#lights">Lights</a>
+    </nav>
+
+    <h2 id="open">1. Open it</h2>
+    <div class="card">
+      On the shop network, go to:<br />
+      <strong>http://printsmith.copyquik.com:3000</strong>
+    </div>
+    <p>Sign in if it asks. Use Chrome or Edge. You do not need to install anything on your PC.</p>
+    <p>Left side: <strong>Ask</strong>, <strong>Reports</strong>, <strong>Alerts</strong>. That is almost everything you need. Config at the bottom is for setup, not daily use.</p>
+
+    <h2 id="ask">2. Ask — two different questions</h2>
+    <p>Type plain English. Press <strong>Ask</strong> (or Ctrl+Enter).</p>
+    <div class="card">
+      <strong>Leave the box unchecked</strong> for live shop numbers.<br />
+      Examples: top customers this year · pending list · who is 90 days past due · last 10 API messages
+    </div>
+    <div class="card">
+      <strong>Tick “Ask a PrintSmith question”</strong> for how-to from the manuals.<br />
+      Examples: how do I put a job on the pending list · what is a charge definition
+    </div>
+    <p>Unchecked = database. Checked = manuals only, no shop data. Do not mix them in one question.</p>
+    <p>Tables can be sorted and filtered. Export Excel / PDF / CSV when you have a result.</p>
+
+    <h2 id="manuals">3. PrintSmith manuals (the RAG bit)</h2>
+    <p>When that checkbox is on, answers come only from PDF files in a folder on the server. Nothing is sent to the cloud.</p>
+    <p>Already loaded:</p>
+    <ul>
+      <li>PrintSmith User Guide</li>
+      <li>Quick Print Suite community notes (PSV)</li>
+    </ul>
+    <p><strong>To add more manuals</strong> (Adam or whoever can reach the server PC):</p>
+    <ol>
+      <li>Copy the PDF into <code>C:\pgexplorer\documents</code></li>
+      <li>Restart PG Explorer (or reboot the server PC — it starts itself)</li>
+      <li>On Ask, tick <em>Ask a PrintSmith question</em> and try a question from the new file</li>
+    </ol>
+    <p>Only PDFs in that folder are used. Word docs and emails will not be picked up unless you save them as PDF first.</p>
+
+    <h2 id="reports">4. Reports</h2>
+    <p>One click. Same ideas as the old i-net / Crystal prints: pending list, overdue, press/stock, WIP, win/loss, profitability, sales mix, and more.</p>
+    <ul>
+      <li><strong>Date range</strong> at the top: past week, past month, or year to date — used on reports tagged “date range”.</li>
+      <li><strong>All matching records</strong> if you need more than the first 500 rows.</li>
+      <li><strong>Edit reports</strong> to hide ones nobody uses (hides them for everyone on the LAN).</li>
+      <li>If there is a chart, <strong>PDF export puts the graph at the top</strong>, then the table.</li>
+    </ul>
+
+    <h2 id="alerts">5. Alerts</h2>
+    <p>Background checks on a schedule (for example counter invoices in the last day, or 90-day past due). A popup appears if something fires. Open <strong>Alerts</strong> for the list. You can run one immediately with its Run button.</p>
+
+    <h2 id="lights">6. The lights at the bottom left</h2>
+    <p><span class="ok">Green</span> = that piece is up. <span class="bad">Red</span> = it is down.</p>
+    <ul>
+      <li><strong>Postgres</strong> — the PrintSmith database. If red, reports and Ask-for-data will fail.</li>
+      <li><strong>Ollama</strong> — the local brain. If red, Ask will not answer (reports still work).</li>
+    </ul>
+    <p>If either is red, tell Adam. Do not reboot PrintSmith itself unless he says so.</p>
+
+    <h2>What you do not need</h2>
+    <ul>
+      <li>SQL, Schema, Domain, Ollama settings — leave those alone.</li>
+      <li>Backup — that is for snapshots of the database, not day-to-day lookup.</li>
+    </ul>
+
+    <footer>
+      Internal CopyQuik guide · PG Explorer · also at
+      <a href="http://printsmith.copyquik.com:3000/guide.html">printsmith.copyquik.com:3000/guide.html</a>
+    </footer>
+  </div>
+</body>
+</html>

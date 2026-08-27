@@ -4,6 +4,11 @@
  */
 
 export function compileIntent(question, mapping) {
+  const plan = compileIntentRaw(question, mapping);
+  return applyNameClauses(plan, question);
+}
+
+function compileIntentRaw(question, mapping) {
   if (!mapping?.entities?.invoice || !mapping?.entities?.customer) return null;
   const q = normalize(question);
 
@@ -113,6 +118,79 @@ function normalize(q) {
     .replace(/[?!.]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+const NAME_SKIP = new Set(
+  `
+  postage tax estimates estimate invoices invoice customers customer accounts account
+  clients client balance sales jobs job name names past due day days year month week
+  the a an and or of to in on for with from that this have has what which who show list
+`.trim().split(/\s+/)
+);
+
+function escapeLike(token) {
+  return String(token)
+    .replace(/'/g, "''")
+    .replace(/[%_]/g, "")
+    .slice(0, 40);
+}
+
+function takeNames(chunk) {
+  return String(chunk || "")
+    .replace(/\b(?:in the .{0,40}name|from (?:the )?results?)\b/gi, " ")
+    .split(/\s*(?:,|\/|\bor\b|\band\b)\s*/i)
+    .map((p) => p.replace(/[^a-z0-9&.'-]+/g, " ").trim())
+    .filter((p) => p.length >= 3 && !NAME_SKIP.has(p) && !/^\d+$/.test(p));
+}
+
+export function parseNameClauses(question) {
+  const q = normalize(question);
+  const exclude = [];
+  const include = [];
+  const push = (arr, chunk) => {
+    for (const n of takeNames(chunk)) if (!arr.includes(n)) arr.push(n);
+  };
+
+  const excludeRe =
+    /\b(?:not including|not counting|excluding|except(?: for)?|other than|without)\s+(.+?)(?=\s+(?:what|which|who|show|list|that|with a|\bwith\b|have |has )|$)/gi;
+  let m;
+  while ((m = excludeRe.exec(q))) push(exclude, m[1]);
+
+  const dontHaveRe =
+    /\b(?:don'?t|do not|does not)\s+have\s+(.+?)(?:\s+in the .{0,40}name)?(?=\s*$|\s+that\b)/gi;
+  while ((m = dontHaveRe.exec(q))) push(exclude, m[1]);
+
+  const namedRe = /\b(?:named|called|for customer|for account)\s+([a-z0-9&.'-]{3,40})/gi;
+  while ((m = namedRe.exec(q))) push(include, m[1]);
+
+  return { exclude, include };
+}
+
+function detectCustomerField(sql) {
+  if (/\bas customer\b/i.test(sql)) return "customer";
+  if (/\bas account\b/i.test(sql)) return "account";
+  return null;
+}
+
+export function applyNameClauses(plan, question) {
+  if (!plan?.sql) return plan;
+  const { exclude, include } = parseNameClauses(question);
+  if (!exclude.length && !include.length) return plan;
+
+  const field = detectCustomerField(plan.sql);
+  if (!field) return null;
+
+  const conds = [];
+  for (const t of exclude) {
+    conds.push(`LOWER(COALESCE(CAST(_nf.${field} AS text), '')) NOT LIKE '%${escapeLike(t)}%'`);
+  }
+  for (const t of include) {
+    conds.push(`LOWER(COALESCE(CAST(_nf.${field} AS text), '')) LIKE '%${escapeLike(t)}%'`);
+  }
+  plan.sql = `SELECT * FROM (\n${plan.sql}\n) _nf WHERE ${conds.join(" AND ")}`;
+  if (exclude.length) plan.title = `${plan.title || "Result"} (excluding ${exclude.join(", ")})`;
+  if (include.length) plan.title = `${plan.title || "Result"} (matching ${include.join(", ")})`;
+  return plan;
 }
 
 function isNonSalesEntity(q) {

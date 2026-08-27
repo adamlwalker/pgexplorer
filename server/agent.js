@@ -34,6 +34,7 @@ Hard rules:
   Contact street: party.address_id. Company street: a.billtoaddress_id (or invoice bill-to).
 - "last N <things>" without days/months means the N newest rows of that thing (LIMIT N), not "past N days of sales".
 - apimessages is the PrintSmith REST log. journal is journal entries. If they asked for messages, journals, jobs, deposits, logs, or events, query that table. Never substitute a customer-spend ranking.
+- Name filters are required: "not including Volvo", "excluding X", "don't have X in the name" → LOWER(account.title) NOT LIKE '%x%'. Never drop an exclude/include name the user said.
 `;
 
 export async function planQuery(question) {
