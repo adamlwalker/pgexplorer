@@ -1,22 +1,9 @@
 import { query } from "./db.js";
+import { CORE_TABLES } from "./printsmith.js";
 
 let cache = null;
 let cacheAt = 0;
 const TTL_MS = 10 * 60 * 1000;
-
-const CORE_TABLES = [
-  "account",
-  "invoicebase",
-  "invoice",
-  "estimate",
-  "salescategory",
-  "usedsalescategory",
-  "contact",
-  "charge",
-  "jobbase",
-  "salesrep",
-  "address",
-];
 
 export async function loadSchema({ force = false } = {}) {
   if (!force && cache && Date.now() - cacheAt < TTL_MS) return cache;
@@ -133,6 +120,7 @@ export function listTablesBrief(schema) {
       estRows: t.estRows,
       columns: t.columns.length,
       pk: t.pk,
+      core: CORE_TABLES.includes(name),
     };
   });
 }

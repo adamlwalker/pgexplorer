@@ -16,14 +16,21 @@ export default function SchemaView() {
     api.schema(selected).then(setDetail);
   }, [selected]);
 
-  const shown = tables.filter((t) => t.name.includes(filter.toLowerCase()));
+  const shown = tables
+    .filter((t) => t.name.includes(filter.toLowerCase()))
+    .sort((a, b) => {
+      if (Boolean(a.core) !== Boolean(b.core)) return a.core ? -1 : 1;
+      return a.name.localeCompare(b.name);
+    });
 
   return (
     <>
       <header className="topbar">
         <div>
           <h1>Schema explorer</h1>
-          <p>{tables.length} public tables. Click one to see columns and foreign keys.</p>
+          <p>
+            {tables.length} public tables. Core PrintSmith tables the planner uses are listed first.
+          </p>
         </div>
       </header>
       <div className="stage">
@@ -42,7 +49,7 @@ export default function SchemaView() {
                   onClick={() => setSelected(t.name)}
                 >
                   {t.name}
-                  <span className="muted"> · {t.columns} cols</span>
+                  <span className="muted"> · {t.columns} cols{t.core ? " · core" : ""}</span>
                 </button>
               ))}
             </div>

@@ -1,4 +1,3 @@
-import { loadSchema, schemaSummary } from "./schema.js";
 import { loadMapping, mappingPromptBlock } from "./mapping.js";
 import { chat, parseJsonLoose } from "./llm.js";
 import { assertSafeSelect, extractSql, wrapWithLimit, serializeRows } from "./sql.js";
@@ -6,61 +5,46 @@ import { withReadOnlyClient } from "./db.js";
 import { inferChart } from "./chart.js";
 import { compileIntent } from "./intents.js";
 
-const SYSTEM = `You are the query planner for PQ Explorer, an internal PrintSmith MIS analytics tool.
-You write PostgreSQL for a live read-only database.
-
-Rules:
-- Return a single JSON object only. No markdown.
-- Keys: sql (string), title (string), insightHint (string), chart (object or null).
-- chart: { "type": "line"|"bar"|"scatter"|null, "x": "column", "y": ["col", ...], "title": "..." }
-  Use a chart when the user asked for trends, comparison, or "show/chart/plot".
-  Use type line for monthly/time series. y should be the measure columns in the result.
-- SQL must be a single WITH/SELECT. Never write DML/DDL.
-- Qualify tables with the domain mapping. Do not invent tables or columns.
-- Posted invoices only: invoicebase aliased as i INNER JOIN invoice.
-- Exclude voided and deleted rows.
-- "past N days" uses CURRENT_DATE - INTERVAL 'N days' on the mapped invoice date.
-- Money: ROUND(...::numeric, 2) and alias in snake_case.
-- When listing customers AND their invoices, return one row per invoice plus a customer_total window or a grouped customer_spent column so the UI can group them.
-- For Sales / Postage / Outside Sales over months, aggregate usedsalescategory by date_trunc('month', i.pickupdate) and return columns: month, sales, postage, outside_sales.
-- Prefer the provided metric SQL fragments exactly.
-- Limit naturally with WHERE, not by omitting filters. Do not add OFFSET.
-
-JSON shape example:
-{"sql":"SELECT ...","title":"...","insightHint":"...","chart":{"type":"line","x":"month","y":["sales","postage","outside_sales"],"title":"..."}}
-`;
-
-function extraTablesFromQuestion(q) {
-  const found = [];
-  const text = q.toLowerCase();
-  const hints = [
-    ["job", "jobbase"],
-    ["contact", "contact"],
-    ["sales ?rep", "salesrep"],
-    ["charge", "charge"],
-    ["address", "address"],
-  ];
-  for (const [re, table] of hints) {
-    if (new RegExp(re).test(text)) found.push(table);
-  }
-  return found;
+function todayBlock() {
+  const now = new Date();
+  return `TODAY (server clock, use this for "past N days" / "this month"): ${now.toISOString()} local=${now.toLocaleString()} date=${now.toISOString().slice(0, 10)}. Prefer CURRENT_DATE in SQL.`;
 }
+
+const SYSTEM = `You are the query planner for PG Explorer, a PrintSmith MIS tool.
+Write one PostgreSQL SELECT for a read-only database. Return a single JSON object, no markdown.
+
+Keys: sql, title, insightHint, chart
+chart: {"type":"line"|"bar"|"scatter"|null,"x":"column","y":["col"],"title":"..."} or null
+Use a chart for numeric trends, comparisons, or rankings — and only when they asked to chart/plot/show a trend.
+If they asked for contact names, people, addresses, phones, emails, or a list/directory, set chart to null and return those columns. Do not substitute a spend ranking chart.
+
+Hard rules:
+- One WITH/SELECT. No DML/DDL. No SELECT *.
+- Use ONLY tables and columns from the catalog. There is no customers or invoices table.
+- Posted invoices: invoicebase i INNER JOIN invoice inv ON inv.id = i.id
+- Estimates are a different join (estimate). Never mix them into sales unless asked.
+- Exclude voided and deleted rows.
+- Sale date is pickupdate. Spend is grandtotal (includes tax). Subtotal is invoicebase.subtotal (pre-tax).
+- Subtracting postage: Postage is usedsalescategory where salescategory.name = 'Postage'. Aggregate postage per invoice in a CTE, then SUM(subtotal - postage). Do not join usc onto invoice rows before summing subtotal.
+- "past N days" → i.pickupdate >= CURRENT_DATE - INTERVAL 'N days'
+- Money: ROUND(x::numeric, 2). snake_case aliases.
+- Copy the metric SQL fragments exactly for Sales / Postage / Outside Sales.
+- PostgreSQL 9.3: never use FILTER (WHERE ...); use SUM(CASE WHEN ... THEN x ELSE 0 END).
+- Contact people: contact ct ON ct.parentaccount_id = a.id; names on party p (p.id = ct.id).
+  Contact street: party.address_id. Company street: a.billtoaddress_id (or invoice bill-to).
+`;
 
 export async function planQuery(question) {
   const mapping = loadMapping();
   const mapped = compileIntent(question, mapping);
   if (mapped) return { ...mapped, model: "domain-map" };
 
-  const schema = await loadSchema();
-  const schemaText = schemaSummary(schema, extraTablesFromQuestion(question));
+  const user = `${todayBlock()}
 
-  const user = `QUESTION:
+QUESTION:
 ${question}
 
 ${mappingPromptBlock(mapping)}
-
-SCHEMA (subset):
-${schemaText}
 `;
 
   const { text, model } = await chat({
@@ -104,13 +88,12 @@ export async function runSelect(sql, { limit = 500 } = {}) {
 
 export async function repairSql(question, sql, errorMessage) {
   const mapping = loadMapping();
-  const schema = await loadSchema();
   const { text } = await chat({
     messages: [
       { role: "system", content: SYSTEM },
       {
         role: "user",
-        content: `The previous SQL failed.
+        content: `The previous SQL failed. Fix it using ONLY catalog tables/columns.
 
 QUESTION: ${question}
 
@@ -121,9 +104,6 @@ ERROR:
 ${errorMessage}
 
 ${mappingPromptBlock(mapping)}
-
-SCHEMA:
-${schemaSummary(schema)}
 
 Return corrected JSON with a new sql field.`,
       },

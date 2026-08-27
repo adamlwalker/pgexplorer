@@ -8,9 +8,15 @@ export function ollamaBase() {
 }
 
 export async function ollamaTags() {
-  const res = await fetch(`${ollamaBase()}/api/tags`);
-  if (!res.ok) throw new Error(`Ollama tags failed: ${res.status}`);
-  return res.json();
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), 2500);
+  try {
+    const res = await fetch(`${ollamaBase()}/api/tags`, { signal: ac.signal });
+    if (!res.ok) throw new Error(`Ollama tags failed: ${res.status}`);
+    return await res.json();
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export async function ollamaRunning() {
@@ -32,8 +38,26 @@ export async function ensureOllama() {
   return { started: true, running: false };
 }
 
+export async function stopOllama() {
+  try {
+    await fetch(`${ollamaBase()}/api/version`);
+  } catch {
+    return { running: false };
+  }
+  if (process.platform === "win32") {
+    spawn("taskkill", ["/IM", "ollama.exe", "/F"], { stdio: "ignore" });
+  } else {
+    spawn("pkill", ["-f", "ollama serve"], { stdio: "ignore" });
+  }
+  for (let i = 0; i < 20; i++) {
+    await sleep(250);
+    if (!(await ollamaRunning())) return { running: false };
+  }
+  return { running: await ollamaRunning() };
+}
+
 export async function listModels() {
-  await ensureOllama();
+  if (!(await ollamaRunning())) return [];
   const data = await ollamaTags();
   return (data.models || []).map((m) => ({
     name: m.name,
@@ -44,16 +68,54 @@ export async function listModels() {
   }));
 }
 
+export function parseOllamaRef(input) {
+  const raw = String(input || "").trim();
+  if (!raw) throw new Error("Model name or ollama.com URL required");
+  try {
+    const url = new URL(raw);
+    if (!/ollama\.com$/i.test(url.hostname)) return raw;
+    const parts = url.pathname.replace(/\/+$/, "").split("/").filter(Boolean);
+    const library = parts[0] === "library" ? parts.slice(1) : parts;
+    return library.join("/");
+  } catch {
+    return raw.replace(/^ollama pull\s+/i, "").trim();
+  }
+}
+
+export function pullModel(nameOrUrl, onLine) {
+  const name = parseOllamaRef(nameOrUrl);
+  return new Promise((resolve, reject) => {
+    const child = spawn("ollama", ["pull", name], { stdio: ["ignore", "pipe", "pipe"] });
+    let out = "";
+    const handle = (buf) => {
+      const text = buf.toString();
+      out += text;
+      if (onLine) onLine(text);
+    };
+    child.stdout.on("data", handle);
+    child.stderr.on("data", handle);
+    child.on("error", reject);
+    child.on("close", (code) => {
+      if (code === 0) resolve({ name, output: out });
+      else reject(new Error(`ollama pull failed (${code}): ${out.slice(-400)}`));
+    });
+  });
+}
+
+export async function removeModel(name) {
+  const child = spawn("ollama", ["rm", name]);
+  await new Promise((resolve, reject) => {
+    child.on("error", reject);
+    child.on("close", (code) => (code === 0 ? resolve() : reject(new Error(`ollama rm failed: ${code}`))));
+  });
+  const cfg = loadAppConfig();
+  if (cfg.ollama.model === name) saveAppConfig({ ollama: { model: "" } });
+  return { removed: name };
+}
+
 export function pickDefaultModel(models, configured) {
   if (configured && models.some((m) => m.name === configured)) return configured;
-  const prefer = [
-    /coder/i,
-    /qwen2\.5/i,
-    /qwen3\.5.*9b/i,
-    /qwen/i,
-    /llama3/i,
-    /gemma/i,
-  ];
+  const prefer = [/phi4/i, /coder/i, /qwen2\.5/i, /qwen3\.5.*9b/i, /qwen/i, /llama3/i, /gemma/i];
   for (const re of prefer) {
     const hit = models.find((m) => re.test(m.name));
     if (hit) return hit.name;
@@ -62,8 +124,6 @@ export function pickDefaultModel(models, configured) {
 }
 
 export async function setModel(name) {
-  const cfg = loadAppConfig();
-  cfg.ollama.model = name;
   saveAppConfig({ ollama: { model: name } });
   return name;
 }
@@ -75,15 +135,14 @@ function stripThink(text) {
     .trim();
 }
 
-export async function chat({ messages, model, temperature, format, onToken }) {
+async function chatOllama({ messages, model, temperature, format }) {
   const cfg = loadAppConfig();
   const chosen = model || cfg.ollama.model;
   if (!chosen) throw new Error("No Ollama model selected");
-
   const body = {
     model: chosen,
     messages,
-    stream: Boolean(onToken),
+    stream: false,
     think: false,
     options: {
       temperature: temperature ?? cfg.ollama.temperature ?? 0.1,
@@ -91,7 +150,6 @@ export async function chat({ messages, model, temperature, format, onToken }) {
     },
   };
   if (format) body.format = format;
-
   const res = await fetch(`${ollamaBase()}/api/chat`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -101,42 +159,46 @@ export async function chat({ messages, model, temperature, format, onToken }) {
     const errText = await res.text();
     throw new Error(`Ollama chat failed (${res.status}): ${errText.slice(0, 400)}`);
   }
+  const data = await res.json();
+  return { model: chosen, provider: "ollama", text: stripThink(data.message?.content || ""), raw: data };
+}
 
-  if (!onToken) {
-    const data = await res.json();
-    return {
-      model: chosen,
-      text: stripThink(data.message?.content || ""),
-      raw: data,
-    };
+async function chatOpenAI({ messages, model, temperature, format }) {
+  const cfg = loadAppConfig();
+  const oai = cfg.llm.openai;
+  if (!oai.apiKey) throw new Error("OpenAI-compatible API key is not set");
+  const chosen = model || oai.model;
+  const payload = {
+    model: chosen,
+    messages,
+    temperature: temperature ?? cfg.ollama.temperature ?? 0.1,
+  };
+  if (format === "json") payload.response_format = { type: "json_object" };
+  const res = await fetch(`${oai.baseUrl.replace(/\/$/, "")}/chat/completions`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${oai.apiKey}`,
+    },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`OpenAI-compatible chat failed (${res.status}): ${errText.slice(0, 400)}`);
   }
+  const data = await res.json();
+  return {
+    model: chosen,
+    provider: "openai",
+    text: stripThink(data.choices?.[0]?.message?.content || ""),
+    raw: data,
+  };
+}
 
-  let text = "";
-  const reader = res.body.getReader();
-  const decoder = new TextDecoder();
-  let buf = "";
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buf += decoder.decode(value, { stream: true });
-    const lines = buf.split("\n");
-    buf = lines.pop() || "";
-    for (const line of lines) {
-      if (!line.trim()) continue;
-      let ev;
-      try {
-        ev = JSON.parse(line);
-      } catch {
-        continue;
-      }
-      const chunk = ev.message?.content || "";
-      if (chunk) {
-        text += chunk;
-        onToken(chunk);
-      }
-    }
-  }
-  return { model: chosen, text: stripThink(text) };
+export async function chat(opts) {
+  const cfg = loadAppConfig();
+  if (cfg.llm.provider === "openai") return chatOpenAI(opts);
+  return chatOllama(opts);
 }
 
 export function parseJsonLoose(text) {
@@ -148,4 +210,12 @@ export function parseJsonLoose(text) {
   const end = candidate.lastIndexOf("}");
   if (start === -1 || end === -1) throw new Error("No JSON object in model response");
   return JSON.parse(candidate.slice(start, end + 1));
+}
+
+export function activeLlm() {
+  const cfg = loadAppConfig();
+  if (cfg.llm.provider === "openai") {
+    return { provider: "openai", model: cfg.llm.openai.model, host: cfg.llm.openai.baseUrl };
+  }
+  return { provider: "ollama", model: cfg.ollama.model, host: cfg.ollama.host };
 }

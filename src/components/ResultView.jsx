@@ -7,61 +7,12 @@ import {
   exportJson,
   exportPdf,
 } from "../export.js";
-
-function renderRows(columns, rows) {
-  const hasCustomerGroup = columns.includes("customer") && columns.includes("invoice_number");
-  if (!hasCustomerGroup) {
-    return rows.map((row, i) => (
-      <tr key={i}>
-        {columns.map((c) => (
-          <td key={c}>{cell(row[c])}</td>
-        ))}
-      </tr>
-    ));
-  }
-
-  const out = [];
-  let last = null;
-  rows.forEach((row, i) => {
-    if (row.customer !== last) {
-      last = row.customer;
-      out.push(
-        <tr key={`g-${i}`} className="group-head">
-          <td colSpan={columns.length}>
-            {row.customer}
-            {row.customer_number ? ` · #${row.customer_number}` : ""}
-            {row.customer_spent != null ? ` · $${Number(row.customer_spent).toLocaleString(undefined, { maximumFractionDigits: 2 })}` : ""}
-            {row.invoice_count != null ? ` · ${row.invoice_count} invoices` : ""}
-          </td>
-        </tr>
-      );
-    }
-    out.push(
-      <tr key={i}>
-        {columns.map((c) => (
-          <td key={c}>{cell(row[c])}</td>
-        ))}
-      </tr>
-    );
-  });
-  return out;
-}
-
-function cell(value) {
-  if (value === null || value === undefined) return "";
-  if (typeof value === "number") {
-    return Number.isInteger(value) ? value.toLocaleString() : value.toLocaleString(undefined, { maximumFractionDigits: 2 });
-  }
-  if (typeof value === "object") {
-    return <span className="json-cell">{JSON.stringify(value, null, 2)}</span>;
-  }
-  return String(value);
-}
+import DataTable from "./DataTable.jsx";
 
 export default function ResultView({ result }) {
   const chartRef = useRef(null);
   const viewRef = useRef(null);
-  const [showSql, setShowSql] = useState(true);
+  const [showSql, setShowSql] = useState(false);
   const [exporting, setExporting] = useState("");
   const [exportNote, setExportNote] = useState("");
   const [exportError, setExportError] = useState("");
@@ -164,20 +115,25 @@ export default function ResultView({ result }) {
             {exportNote && <span className="export-note">{exportNote}</span>}
             {exportError && <span className="err">{exportError}</span>}
           </div>
-          <div className="table-wrap">
-            <table className="data">
-              <thead>
-                <tr>
-                  {(result.columns || Object.keys(result.rows[0])).map((c) => (
-                    <th key={c}>{c}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {renderRows(result.columns || Object.keys(result.rows[0]), result.rows)}
-              </tbody>
-            </table>
-          </div>
+          <DataTable
+            columns={result.columns || Object.keys(result.rows[0])}
+            rows={result.rows}
+            groupBy={
+              result.columns?.includes("customer") &&
+              (result.columns?.includes("invoice_number") || result.columns?.includes("contact_name"))
+                ? "customer"
+                : null
+            }
+            groupLabel={(row) =>
+              `${row.customer || ""}${row.customer_number ? ` · #${row.customer_number}` : ""}${
+                row.customer_spent != null
+                  ? ` · $${Number(row.customer_spent).toLocaleString(undefined, { maximumFractionDigits: 2 })}`
+                  : row.spent != null
+                    ? ` · $${Number(row.spent).toLocaleString(undefined, { maximumFractionDigits: 2 })}`
+                    : ""
+              }${row.invoice_count != null ? ` · ${row.invoice_count} invoices` : ""}`
+            }
+          />
         </div>
       )}
     </div>

@@ -1,0 +1,27 @@
+[
+  {
+    "id": "counter-invoices-24h",
+    "name": "Counter invoices in the last 24 hours",
+    "enabled": false,
+    "cron": "*/15 * * * *",
+    "kind": "counter_invoices",
+    "params": {
+      "names": [
+        "counter",
+        "counter2",
+        "counter3"
+      ],
+      "hours": 24
+    }
+  },
+  {
+    "id": "past-due-90",
+    "name": "Customers 90 days past due",
+    "enabled": false,
+    "cron": "0 8 * * *",
+    "kind": "past_due_90",
+    "params": {
+      "excludeNameContains": "KEYWORD"
+    }
+  }
+]

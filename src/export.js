@@ -1,11 +1,11 @@
 function slug(title) {
-  const base = String(title || "pqexplorer-export")
+  const base = String(title || "pgexplorer-export")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 60);
   const day = new Date().toISOString().slice(0, 10);
-  return `${base || "pqexplorer-export"}-${day}`;
+  return `${base || "pgexplorer-export"}-${day}`;
 }
 
 function flatten(value) {
@@ -127,7 +127,7 @@ function spreadsheetMl(result) {
 async function exportXlsxWithExcelJs(result) {
   const ExcelJS = (await import("exceljs")).default;
   const wb = new ExcelJS.Workbook();
-  wb.creator = "PQ Explorer";
+  wb.creator = "PG Explorer";
   wb.created = new Date();
 
   const columns = columnsOf(result);
@@ -203,7 +203,7 @@ export async function exportPdf(result, { chartPng } = {}) {
   doc.setFont("helvetica", "bold");
   doc.setFontSize(9);
   doc.setTextColor(154, 52, 18);
-  doc.text("PQ EXPLORER", margin, y);
+  doc.text("PG EXPLORER", margin, y);
   y += 16;
 
   doc.setTextColor(26, 25, 22);
@@ -263,7 +263,7 @@ export async function exportPdf(result, { chartPng } = {}) {
       const page = doc.internal.getNumberOfPages();
       doc.setFontSize(8);
       doc.setTextColor(107, 102, 92);
-      doc.text("PQ Explorer  ·  internal", margin, doc.internal.pageSize.getHeight() - 16);
+      doc.text("PG Explorer  ·  internal", margin, doc.internal.pageSize.getHeight() - 16);
       doc.text(
         `Page ${page}`,
         pageW - margin,

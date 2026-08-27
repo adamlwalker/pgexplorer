@@ -1,15 +1,17 @@
 import { useEffect, useState } from "react";
-import { api } from "../api.js";
+import { api, pullModelStream } from "../api.js";
 
 function prettySize(n) {
   if (!n) return "";
-  const gb = n / 1024 / 1024 / 1024;
-  return `${gb.toFixed(1)} GB`;
+  return `${(n / 1024 / 1024 / 1024).toFixed(1)} GB`;
 }
 
 export default function ModelsView({ onChange }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
+  const [pull, setPull] = useState("");
+  const [log, setLog] = useState("");
+  const [busy, setBusy] = useState("");
 
   async function load() {
     try {
@@ -29,16 +31,90 @@ export default function ModelsView({ onChange }) {
     onChange?.();
   }
 
+  async function start() {
+    setBusy("start");
+    try {
+      await api.startOllama();
+      await load();
+      onChange?.();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function stop() {
+    setBusy("stop");
+    try {
+      await api.stopOllama();
+      await load();
+      onChange?.();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function remove(name) {
+    if (!confirm(`Remove ${name}?`)) return;
+    await api.removeModel(name);
+    await load();
+  }
+
+  async function install() {
+    if (!pull.trim()) return;
+    setBusy("pull");
+    setLog("Starting pull…\n");
+    try {
+      await pullModelStream(pull.trim(), {
+        progress: (d) => setLog((s) => s + (d.chunk || "")),
+        error: (d) => setError(d.error),
+        done: () => setLog((s) => s + "\nDone."),
+      });
+      setPull("");
+      await load();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy("");
+    }
+  }
+
   return (
     <>
       <header className="topbar">
         <div>
-          <h1>Ollama models</h1>
-          <p>Local models only. Pick one for SQL generation and insights. Coder models tend to behave better.</p>
+          <h1>Ollama</h1>
+          <p>Start/stop the local daemon, pick a model, or paste an ollama.com library URL to install it.</p>
         </div>
       </header>
-      <div className="stage">
+      <div className="stage stack">
         {error && <p className="err">{error}</p>}
+        {data?.provider === "openai" && (
+          <div className="card">Local Ollama is disabled because an external OpenAI-compatible LLM is selected in Configuration.</div>
+        )}
+        <div className="row-actions">
+          <button className="btn ghost" disabled={busy} onClick={start}>{busy === "start" ? "Starting…" : "Start Ollama"}</button>
+          <button className="btn ghost" disabled={busy} onClick={stop}>{busy === "stop" ? "Stopping…" : "Stop Ollama"}</button>
+          <span className="muted">{data?.running ? "Running" : "Not running"}</span>
+        </div>
+        <div className="card stack">
+          <strong>Install from ollama.com</strong>
+          <div className="composer">
+            <textarea
+              rows={2}
+              value={pull}
+              onChange={(e) => setPull(e.target.value)}
+              placeholder="qwen2.5-coder:7b  or  https://ollama.com/library/qwen2.5-coder"
+            />
+            <button className="btn accent" disabled={busy || !pull.trim()} onClick={install}>
+              {busy === "pull" ? "Pulling…" : "Install"}
+            </button>
+          </div>
+          {log && <pre className="sql-block">{log}</pre>}
+        </div>
         <div className="models">
           {(data?.models || []).map((m) => (
             <div key={m.name} className={`model ${data.selected === m.name ? "selected" : ""}`}>
@@ -46,14 +122,14 @@ export default function ModelsView({ onChange }) {
                 <strong>{m.name}</strong>
                 <div className="muted">{prettySize(m.size)}</div>
               </div>
-              <button className="btn ghost" onClick={() => select(m.name)} disabled={data.selected === m.name}>
-                {data.selected === m.name ? "Selected" : "Use"}
-              </button>
+              <div className="row-actions">
+                <button className="btn ghost" onClick={() => select(m.name)} disabled={data.selected === m.name}>
+                  {data.selected === m.name ? "Selected" : "Use"}
+                </button>
+                <button className="btn ghost" onClick={() => remove(m.name)}>Remove</button>
+              </div>
             </div>
           ))}
-          {data && data.models.length === 0 && (
-            <p className="muted">No models installed. From a terminal: <code>ollama pull qwen2.5-coder:7b</code></p>
-          )}
         </div>
       </div>
     </>

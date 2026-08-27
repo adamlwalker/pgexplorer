@@ -1,18 +1,63 @@
 {
   "database": {
-    "host": "127.0.0.1",
+    "host": "localhost",
     "port": 5432,
-    "database": "mydb",
+    "database": "printsmith_db",
+    "user": "printsmith",
+    "password": "printsmith"
+  },
+  "liveDatabase": {
+    "host": "localhost",
+    "port": 5432,
+    "database": "printsmith_db",
+    "user": "printsmith",
+    "password": "printsmith"
+  },
+  "localDatabase": {
+    "host": "127.0.0.1",
+    "port": 5433,
+    "database": "printsmith_local",
     "user": "postgres",
     "password": "postgres"
   },
+  "backup": {
+    "source": "live"
+  },
+  "llm": {
+    "provider": "ollama",
+    "openai": {
+      "baseUrl": "https://api.openai.com/v1",
+      "apiKey": "",
+      "model": "gpt-4o-mini"
+    }
+  },
   "ollama": {
     "host": "http://127.0.0.1:11434",
-    "model": "",
+    "model": "phi4-mini:latest",
     "numCtx": 16384,
     "temperature": 0.1
   },
   "server": {
-    "port": 4782
+    "host": "0.0.0.0",
+    "port": 8080,
+    "advertiseHost": "printsmith.copyquik.com",
+    "serveUi": true
+  },
+  "service": {
+    "host": "192.168.1.8",
+    "port": 8080
+  },
+  "auth": {
+    "mode": "none",
+    "basic": {
+      "username": "admin",
+      "password": ""
+    },
+    "entra": {
+      "tenantId": "",
+      "clientId": "",
+      "clientSecret": "",
+      "redirectUri": "http://localhost:8080/api/auth/entra/callback"
+    }
   }
 }

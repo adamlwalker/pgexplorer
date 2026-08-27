@@ -128,6 +128,17 @@ dist
 # Stores VSCode versions used for testing VSCode extensions
 .vscode-test
 
+# PG Explorer local state
+config/local.json
+config/mapping.json
+config/service.lock
+config/ask-history.json
+config/backups.json
+release/
+backups/
+*.backup
+postgres.backup
+
 # yarn v2
 .yarn/cache
 .yarn/unplugged

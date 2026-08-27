@@ -1,0 +1,31 @@
+SELECT invoicebase."invoicenumber" AS "Invoice",
+   address."name" AS "Customer",
+   invoicebase."name" AS "Description",
+   to_char(invoicebase."ordereddate",'mm/dd/yyyy') as "Ordered",
+   to_char(invoicebase."wanteddate",'mm/dd/yyyy') as "Wanted",
+   salesrep."name" AS "salesrep",
+   invoicebase."grandtotal"
+FROM "public"."invoicebase" invoicebase 
+   INNER JOIN "public"."invoice" invoice ON ( invoicebase."id"=invoice."id" ) 
+   LEFT OUTER JOIN "public"."address" address ON ( invoicebase."billtoaddress_id"=address."id" )
+   LEFT OUTER JOIN "public"."salesrep" salesrep ON ( invoicebase."salesrep_id"=salesrep."id" )
+WHERE invoice."isdeleted" = 'FALSE' AND 
+   invoicebase."onpendinglist" = 'TRUE' AND 
+   ((CASE WHEN {?startDate}= '' THEN 1=1 ELSE invoicebase.ordereddate >= to_timestamp({?startDate}, 'MM-DD-YYYY') END) AND 
+   (CASE WHEN {?endDate} = '' THEN 1=1 ELSE invoicebase.ordereddate <= to_timestamp({?endDate}||' 23:59:59', 'MM-DD-YYYY HH24-MI-SS') END))
+   UNION ALL
+SELECT CONCAT('E#',invoicebase."invoicenumber") AS "Invoice",
+   address."name" AS "Customer",
+   invoicebase."name" AS "Description",
+   to_char(invoicebase."ordereddate",'mm/dd/yyyy') as "Ordered",
+   to_char(invoicebase."wanteddate",'mm/dd/yyyy') as "Wanted",
+   salesrep."name" AS "salesrep",
+   invoicebase."grandtotal"
+FROM "public"."invoicebase" invoicebase 
+   INNER JOIN "public"."estimate" estimate ON ( invoicebase."id"=estimate."id" ) 
+   LEFT OUTER JOIN "public"."address" address ON ( invoicebase."billtoaddress_id"=address."id" )
+   LEFT OUTER JOIN "public"."salesrep" salesrep ON ( invoicebase."salesrep_id"=salesrep."id" )
+WHERE estimate."isdeleted" = 'FALSE' AND 
+   invoicebase."onpendinglist" = 'TRUE' AND 
+   ((CASE WHEN {?startDate}= '' THEN 1=1 ELSE invoicebase.ordereddate >= to_timestamp({?startDate}, 'MM-DD-YYYY') END) AND 
+   (CASE WHEN {?endDate} = '' THEN 1=1 ELSE invoicebase.ordereddate <= to_timestamp({?endDate}||' 23:59:59', 'MM-DD-YYYY HH24-MI-SS') END))

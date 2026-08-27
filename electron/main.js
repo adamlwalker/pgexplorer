@@ -11,7 +11,7 @@ function createWindow() {
     height: 920,
     minWidth: 1100,
     minHeight: 720,
-    title: "PQ Explorer",
+    title: "PG Explorer",
     backgroundColor: "#1b1d1b",
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
@@ -20,7 +20,8 @@ function createWindow() {
     },
   });
 
-  const url = isDev ? "http://127.0.0.1:5173" : "http://127.0.0.1:4782";
+  const port = Number(process.env.PGEXPLORER_PORT || 3000);
+  const url = isDev ? "http://127.0.0.1:5173" : `http://127.0.0.1:${port}`;
   win.loadURL(url);
   win.webContents.setWindowOpenHandler(({ url: next }) => {
     shell.openExternal(next);

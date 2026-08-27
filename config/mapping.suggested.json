@@ -1,6 +1,6 @@
 {
   "ready": true,
-  "source": "suggested",
+  "source": "baked-in",
   "glossary": {
     "customer": "A customer is an account (print shop client), not a contact person.",
     "invoice": "A purchase / invoice is a posted invoice row in invoicebase that also exists in the invoice table. Estimates live in the same invoicebase table but are linked via the estimate table and must be excluded.",
@@ -16,7 +16,7 @@
       "idColumn": "id",
       "nameColumn": "title",
       "codeColumn": "accountid",
-      "filters": ["COALESCE(isdeleted, false) = false"]
+      "filters": ["COALESCE(a.isdeleted, false) = false"]
     },
     "invoice": {
       "table": "invoicebase",
@@ -42,17 +42,17 @@
     "sales": {
       "label": "Sales",
       "description": "In-house product sales excluding postage and outside/brokered work",
-      "sql": "SUM(usc.amount) FILTER (WHERE COALESCE(sc.nonsale, false) = false AND sc.name NOT IN ('Brokered Printing', 'Outside Bindery'))"
+      "sql": "SUM(CASE WHEN COALESCE(sc.nonsale, false) = false AND sc.name NOT IN ('Brokered Printing', 'Outside Bindery') THEN usc.amount ELSE 0 END)"
     },
     "postage": {
       "label": "Postage",
       "description": "Postage customers paid through us",
-      "sql": "SUM(usc.amount) FILTER (WHERE sc.name = 'Postage')"
+      "sql": "SUM(CASE WHEN sc.name = 'Postage' THEN usc.amount ELSE 0 END)"
     },
     "outside_sales": {
       "label": "Outside Sales",
       "description": "Brokered Printing + Outside Bindery sold to customers",
-      "sql": "SUM(usc.amount) FILTER (WHERE sc.name IN ('Brokered Printing', 'Outside Bindery'))"
+      "sql": "SUM(CASE WHEN sc.name IN ('Brokered Printing', 'Outside Bindery') THEN usc.amount ELSE 0 END)"
     }
   },
   "joins": {

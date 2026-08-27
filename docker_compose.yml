@@ -1,12 +1,21 @@
+# Local PrintSmith sandbox. Does not ship or mount any production dump.
 services:
-  db:
+  local:
     image: postgres:16
-    container_name: pg
+    container_name: pgexplorer-local
     environment:
+      POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: mydb
+      POSTGRES_DB: printsmith_local
     ports:
-      - "5432:5432"
+      - "5433:5432"
     volumes:
-      - ./postgres.backup:/docker-entrypoint-initdb.d/postgres.backup
+      - pgexplorer_local:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d printsmith_local"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
 
+volumes:
+  pgexplorer_local:

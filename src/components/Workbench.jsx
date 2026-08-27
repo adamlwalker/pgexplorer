@@ -1,10 +1,14 @@
-import { useState } from "react";
-import { askStream } from "../api.js";
+import { useEffect, useState } from "react";
+import { api, askStream } from "../api.js";
 import ResultView from "./ResultView.jsx";
 
 const EXAMPLES = [
   "Find all customers who have spent more than $400 in the past 30 days, along with the list of purchases (invoices).",
-  "Create a chart of spending trends monthly for the last 12 months with 3 lines: Sales, Postage (money customers spent on postage through us), and Outside Sales.",
+  "Create a chart of spending trends monthly for the last 12 months with 3 lines: Sales, Postage, and Outside Sales.",
+  "Who are the top 10 customers by spend this year?",
+  "Which accounts have a 90-day past due balance?",
+  "Show invoices taken by Counter, Counter2, or Counter3 in the last 24 hours.",
+  "Show the pending list",
 ];
 
 export default function Workbench() {
@@ -13,6 +17,14 @@ export default function Workbench() {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(null);
   const [error, setError] = useState("");
+  const [history, setHistory] = useState([]);
+  const [picked, setPicked] = useState("");
+
+  useEffect(() => {
+    api.askHistory()
+      .then((d) => setHistory(d.questions || []))
+      .catch(() => {});
+  }, []);
 
   async function run(q) {
     const text = (q ?? question).trim();
@@ -49,6 +61,9 @@ export default function Workbench() {
           setError(d.error);
           setStatus("");
         },
+        history: (d) => {
+          if (d.questions) setHistory(d.questions);
+        },
       });
     } catch (err) {
       setError(err.message);
@@ -63,7 +78,7 @@ export default function Workbench() {
       <header className="topbar">
         <div>
           <h1>Ask the shop data</h1>
-          <p>Plain English in. Read-only SQL, a table, and a chart when it makes sense.</p>
+          <p>Plain English in. PrintSmith words are already mapped — no setup interview.</p>
         </div>
       </header>
       <div className="stage stack">
@@ -74,6 +89,39 @@ export default function Workbench() {
                 {ex.length > 92 ? `${ex.slice(0, 92)}…` : ex}
               </button>
             ))}
+          </div>
+          <div className="history-bar">
+            <select
+              value={picked}
+              disabled={!history.length || busy}
+              onChange={(e) => {
+                const value = e.target.value;
+                setPicked(value);
+                if (value) setQuestion(value);
+              }}
+            >
+              <option value="">{history.length ? "Recent questions…" : "No recent questions"}</option>
+              {history.map((q) => (
+                <option key={q} value={q}>
+                  {q.length > 90 ? `${q.slice(0, 90)}…` : q}
+                </option>
+              ))}
+            </select>
+            <button
+              className="btn ghost"
+              disabled={!history.length || busy}
+              onClick={async () => {
+                try {
+                  const d = await api.clearAskHistory();
+                  setHistory(d.questions || []);
+                  setPicked("");
+                } catch (err) {
+                  setError(err.message);
+                }
+              }}
+            >
+              Clear history
+            </button>
           </div>
           <div className="composer">
             <textarea
