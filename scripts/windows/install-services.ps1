@@ -8,15 +8,17 @@ $Logs = Join-Path $Root "logs"
 New-Item -ItemType Directory -Force -Path $Logs | Out-Null
 
 function TaskSettings {
+  # Do not use TimeSpan.Zero / PT0S: Task Scheduler rejects ExecutionTimeLimit 00:00:00.
+  # Default is 72 hours, which would kill the Node server. Use a long but valid limit.
   $s = New-ScheduledTaskSettingsSet `
     -AllowStartIfOnBatteries `
     -DontStopIfGoingOnBatteries `
     -DontStopOnIdleEnd `
     -StartWhenAvailable `
-    -RestartCount 999 `
+    -RestartCount 99 `
     -RestartInterval (New-TimeSpan -Minutes 1) `
-    -MultipleInstances IgnoreNew
-  try { $s.ExecutionTimeLimit = [TimeSpan]::Zero } catch { $s.ExecutionTimeLimit = "PT0S" }
+    -MultipleInstances IgnoreNew `
+    -ExecutionTimeLimit (New-TimeSpan -Days 3650)
   $s.Priority = 4
   return $s
 }
