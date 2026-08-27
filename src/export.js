@@ -32,6 +32,13 @@ function downloadBlob(blob, filename) {
 
 export async function chartToPng(view, chartEl) {
   try {
+    if (view?.getDataURL) {
+      return view.getDataURL({ type: "png", pixelRatio: 2, backgroundColor: "#fff8ee" });
+    }
+  } catch {
+    // fall through
+  }
+  try {
     if (view?.toImageURL) return await view.toImageURL("png", 2);
   } catch {
     // fall through
@@ -211,6 +218,17 @@ export async function exportPdf(result, { chartPng } = {}) {
   doc.text(result.title || "Query result", margin, y, { maxWidth: pageW - margin * 2 });
   y += 18;
 
+  if (chartPng) {
+    const imgW = pageW - margin * 2;
+    const imgH = landscape ? 220 : 240;
+    try {
+      doc.addImage(chartPng, "PNG", margin, y, imgW, imgH);
+      y += imgH + 14;
+    } catch {
+      // skip a bad image rather than fail the whole export
+    }
+  }
+
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9);
   doc.setTextColor(74, 70, 62);
@@ -227,17 +245,6 @@ export async function exportPdf(result, { chartPng } = {}) {
     const insight = doc.splitTextToSize(result.insight, pageW - margin * 2);
     doc.text(insight, margin, y);
     y += insight.length * 13 + 8;
-  }
-
-  if (chartPng) {
-    const imgW = pageW - margin * 2;
-    const imgH = landscape ? 180 : 200;
-    try {
-      doc.addImage(chartPng, "PNG", margin, y, imgW, imgH);
-      y += imgH + 12;
-    } catch {
-      // skip a bad image rather than fail the whole export
-    }
   }
 
   autoTable(doc, {

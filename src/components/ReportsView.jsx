@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api.js";
-import { exportCsv, exportExcel, exportPdf } from "../export.js";
+import { uniqueBarRows } from "../chartData.js";
+import { chartToPng, exportCsv, exportExcel, exportPdf } from "../export.js";
 import DataTable from "./DataTable.jsx";
 
 function money(n) {
@@ -55,6 +56,7 @@ export default function ReportsView() {
   const tableRef = useRef(null);
   const chartRef = useRef(null);
   const tabulatorRef = useRef(null);
+  const echartsRef = useRef(null);
 
   async function loadList() {
     const data = await api.reports();
@@ -97,35 +99,46 @@ export default function ReportsView() {
 
   useEffect(() => {
     if (!report?.chart || !chartRef.current) return undefined;
-    const rows = report.chartRows || report.rows || [];
+    const raw = report.chartRows || report.rows || [];
+    const isBar = report.chart.kind === "bar";
+    const rows = isBar ? uniqueBarRows(raw, report.chart) : raw.slice(0, 40);
     if (!rows.length) return undefined;
     let chart;
     import("echarts").then((echarts) => {
+      if (!chartRef.current) return;
       chart = echarts.init(chartRef.current);
+      echartsRef.current = chart;
       const xField = report.chart.x;
-      const isBar = report.chart.kind === "bar";
-      const x = (isBar ? rows.slice(0, 20) : rows).map((r) => r[xField]);
+      const x = rows.map((r) => r[xField]);
       const series = (report.chart.y || []).map((y) => ({
         name: y,
         type: isBar ? "bar" : "line",
-        data: (isBar ? rows.slice(0, 20) : rows.slice(0, 40)).map((r) => Number(r[y]) || 0),
+        data: rows.map((r) => Number(r[y]) || 0),
         itemStyle: { color: "#9a3412" },
         lineStyle: { color: "#9a3412" },
       }));
+      const rotate = isBar && x.length > 6 ? 35 : isBar ? 20 : 0;
       chart.setOption({
         color: ["#9a3412", "#3f6b4b", "#c2410c"],
         tooltip: {
           trigger: "axis",
           valueFormatter: (v) => formatChartValue(v, report.chart?.unit),
         },
-        grid: { left: 56, right: 16, top: 28, bottom: 72 },
+        grid: { left: 56, right: 16, top: 28, bottom: rotate ? 88 : 48 },
         legend: { show: (report.chart.y || []).length > 1, top: 0 },
-        xAxis: { type: "category", data: x, axisLabel: { rotate: isBar ? 30 : 0 } },
+        xAxis: {
+          type: "category",
+          data: x,
+          axisLabel: { rotate, interval: 0, hideOverlap: true },
+        },
         yAxis: { type: "value" },
         series,
       });
     });
-    return () => chart?.dispose();
+    return () => {
+      echartsRef.current = null;
+      chart?.dispose();
+    };
   }, [report]);
 
   async function run(id) {
@@ -159,7 +172,10 @@ export default function ReportsView() {
       const payload = exportPayload(report);
       if (kind === "csv") exportCsv(payload);
       else if (kind === "excel") await exportExcel(payload);
-      else if (kind === "pdf") await exportPdf(payload);
+      else if (kind === "pdf") {
+        const png = report.chart ? await chartToPng(echartsRef.current, chartRef.current) : null;
+        await exportPdf(payload, { chartPng: png });
+      }
     } catch (err) {
       setError(err.message);
     } finally {
@@ -250,9 +266,10 @@ export default function ReportsView() {
                 </div>
               ))}
             </div>
-            {report.chart && (report.chartRows || report.rows)?.length > 0 && (
-              <div ref={chartRef} className="report-chart" />
-            )}
+            {report.chart &&
+              uniqueBarRows(report.chartRows || report.rows || [], report.chart).length > 0 && (
+                <div ref={chartRef} className="report-chart" />
+              )}
             <div className="export-bar">
               <div className="row-actions">
                 <span className="label">Export</span>
