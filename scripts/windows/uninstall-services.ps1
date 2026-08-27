@@ -6,9 +6,9 @@ foreach ($name in @("PGExplorer", "PGExplorer-Ollama")) {
   if ($task) {
     Stop-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue
     Unregister-ScheduledTask -TaskName $name -Confirm:$false
-    Write-Host "Removed scheduled task '$name'"
+    Write-Host ("Removed scheduled task {0}" -f $name)
   } else {
-    Write-Host "No scheduled task named '$name'"
+    Write-Host ("No scheduled task named {0}" -f $name)
   }
 }
 
