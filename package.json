@@ -17,7 +17,10 @@
     "service": "PGEXPLORER_MODE=service node server/index.js",
     "build": "vite build",
     "start": "node server/index.js",
-    "start:app": "npm run build && NODE_ENV=production concurrently -k -n api,app -c blue,magenta \"npm:start\" \"wait-on http://127.0.0.1:8080/api/health && electron .\"",
+    "start:app": "npm run build && concurrently -k -n api,app -c blue,magenta \"npm:start\" \"wait-on http://127.0.0.1:3000/api/health && electron .\"",
+    "windows:install": "powershell -ExecutionPolicy Bypass -File scripts/windows/install-services.ps1",
+    "windows:uninstall": "powershell -ExecutionPolicy Bypass -File scripts/windows/uninstall-services.ps1",
+    "windows:status": "powershell -ExecutionPolicy Bypass -File scripts/windows/status.ps1",
     "smoke": "node server/smoke.js",
     "test": "node --test test/*.test.js",
     "dist:mac": "npm run build && electron-builder --mac",
@@ -35,6 +38,7 @@
     "jspdf-autotable": "^5.0.8",
     "pg": "^8.16.3",
     "tabulator-tables": "^6.3.1",
+    "unpdf": "^1.8.1",
     "vega": "^6.1.2",
     "vega-embed": "^7.0.2",
     "vega-lite": "^6.1.0"
@@ -57,22 +61,42 @@
       "server/**/*",
       "config/**/*",
       "electron/**/*",
+      "documents/**/*",
       "package.json",
       "!**/*.backup",
       "!backups/**",
       "!postgres.backup"
     ],
     "extraResources": [
-      { "from": "config/default.json", "to": "config/default.json" },
-      { "from": "config/mapping.suggested.json", "to": "config/mapping.suggested.json" },
-      { "from": "config/alerts.json", "to": "config/alerts.json" }
+      {
+        "from": "config/default.json",
+        "to": "config/default.json"
+      },
+      {
+        "from": "config/mapping.suggested.json",
+        "to": "config/mapping.suggested.json"
+      },
+      {
+        "from": "config/alerts.json",
+        "to": "config/alerts.json"
+      },
+      {
+        "from": "documents",
+        "to": "documents"
+      }
     ],
     "mac": {
       "category": "public.app-category.business",
-      "target": ["dmg", "zip"]
+      "target": [
+        "dmg",
+        "zip"
+      ]
     },
     "win": {
-      "target": ["nsis", "zip"]
+      "target": [
+        "nsis",
+        "zip"
+      ]
     },
     "nsis": {
       "oneClick": false,

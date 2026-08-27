@@ -134,3 +134,36 @@ test("pending list intent", () => {
   assert.doesNotMatch(plan.sql, /UNION ALL/i);
   assert.doesNotMatch(plan.sql, /JOIN estimate/i);
 });
+
+test("last 10 api messages is the REST log, not spend", () => {
+  for (const q of ["what are the last 10 api messages?", "what are the last 10 apimessages?", "Show the last 10 API messages"]) {
+    const plan = compileIntent(q, mapping);
+    assert.ok(plan, q);
+    assert.match(plan.sql, /FROM apimessages/i);
+    assert.match(plan.sql, /LIMIT 10/i);
+    assert.doesNotMatch(plan.sql, /invoicebase/i);
+    assert.doesNotMatch(plan.sql, /grandtotal/i);
+    assert.equal(plan.chart, null);
+  }
+});
+
+test("last 10 customers is newest accounts, not top spend", () => {
+  const plan = compileIntent("what are the last 10 customers?", mapping);
+  assert.ok(plan);
+  assert.match(plan.sql, /accountcreateddate/i);
+  assert.doesNotMatch(plan.sql, /grandtotal/i);
+});
+
+test("last 10 jobs is jobs not invoices spend", () => {
+  const plan = compileIntent("last 10 jobs", mapping);
+  assert.ok(plan);
+  assert.match(plan.sql, /jobbase/i);
+  assert.doesNotMatch(plan.sql, /SUM\(/i);
+});
+
+test("last 10 journal entries is journal table", () => {
+  const plan = compileIntent("last 10 journal entries", mapping);
+  assert.ok(plan);
+  assert.match(plan.sql, /FROM journal/i);
+  assert.doesNotMatch(plan.sql, /grandtotal/i);
+});

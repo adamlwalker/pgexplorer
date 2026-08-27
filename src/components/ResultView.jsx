@@ -65,6 +65,8 @@ export default function ResultView({ result }) {
 
   const hasRows = result.rows?.length > 0;
   const busy = Boolean(exporting);
+  const docsMode = result.mode === "docs";
+  const sources = result.sources || [];
 
   return (
     <div className="stack">
@@ -72,13 +74,30 @@ export default function ResultView({ result }) {
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
           <strong>{result.title || "Result"}</strong>
           <span className="muted">
-            {result.rowCount ?? 0} rows{result.model ? ` · ${result.model}` : ""}
-            {result.repaired ? " · repaired" : ""}
+            {docsMode
+              ? `manuals${result.model ? ` · ${result.model}` : ""}`
+              : `${result.rowCount ?? 0} rows${result.model ? ` · ${result.model}` : ""}${
+                  result.repaired ? " · repaired" : ""
+                }`}
           </span>
         </div>
-        {result.insight && <div className="insight">{result.insight}</div>}
+        {result.insight && <div className={`insight${docsMode ? " insight-docs" : ""}`}>{result.insight}</div>}
         {result.chart && <div className="chart-box" ref={chartRef} />}
       </div>
+      {docsMode && sources.length > 0 && (
+        <div className="card stack">
+          <strong>Manual sources</strong>
+          <ul className="source-list">
+            {sources.map((s, i) => (
+              <li key={`${s.document}-${s.page}-${i}`}>
+                <strong>{s.document}</strong>
+                <span className="muted"> · p. {s.page}</span>
+                {s.excerpt && <p className="excerpt">{s.excerpt}</p>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {result.sql && (
         <div className="card stack">
           <div className="row-actions">

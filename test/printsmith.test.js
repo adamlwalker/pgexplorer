@@ -19,7 +19,8 @@ test("baked-in mapping is ready and names the real tables", () => {
 
 test("catalog is compact and mentions the shop rules", () => {
   const text = printsmithPromptBlock();
-  assert.ok(text.length < 14000, `catalog too large for phi4 (${text.length})`);
+  assert.ok(text.length < 16000, `catalog too large for phi4 (${text.length})`);
+  assert.match(text, /apimessages/);
   assert.match(text, /pickupdate/);
   assert.match(text, /grandtotal/);
   assert.match(text, /Brokered Printing/);
@@ -43,6 +44,7 @@ test("loadMapping is always ready without an interview", () => {
 test("core tables and domain facts are present", () => {
   assert.ok(CORE_TABLES.includes("account"));
   assert.ok(CORE_TABLES.includes("usedsalescategory"));
+  assert.ok(CORE_TABLES.includes("apimessages"));
   assert.ok(DOMAIN_FACTS.some((f) => /invoice/i.test(f.term)));
 });
 

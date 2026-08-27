@@ -5,12 +5,12 @@ const empty = {
   database: { host: "localhost", port: 5432, database: "printsmith_db", user: "printsmith", password: "" },
   llm: { provider: "ollama", openai: { baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini", apiKey: "" } },
   ollama: { host: "http://127.0.0.1:11434", model: "phi4-mini:latest", temperature: 0.1, numCtx: 16384 },
-  server: { host: "0.0.0.0", port: 8080, advertiseHost: "printsmith.copyquik.com", serveUi: true },
-  service: { host: "192.168.1.8", port: 8080 },
+  server: { host: "0.0.0.0", port: 3000, advertiseHost: "printsmith.copyquik.com", serveUi: true },
+  service: { host: "192.168.1.8", port: 3000 },
   auth: {
     mode: "none",
     basic: { username: "admin", password: "" },
-    entra: { tenantId: "", clientId: "", clientSecret: "", redirectUri: "http://localhost:8080/api/auth/entra/callback" },
+    entra: { tenantId: "", clientId: "", clientSecret: "", redirectUri: "http://localhost:3000/api/auth/entra/callback" },
   },
 };
 
@@ -173,7 +173,7 @@ export default function ConfigView({ onSaved, serviceLock }) {
 
         <div className="card stack">
           <strong>Network / desktop UI</strong>
-          <p className="muted">The UI is served on the network by default so others can open advertise-host:port.</p>
+          <p className="muted">Preferred LAN workbench: <code>npm start</code> after <code>npm run build</code>. Default listen port is 3000 (printsmith.copyquik.com:3000).</p>
           <div className="form-grid">
             <label>Listen host<input value={form.server.host} onChange={(e) => set("server.host", e.target.value)} /></label>
             <label>Listen port<input value={form.server.port} onChange={(e) => set("server.port", e.target.value)} /></label>
@@ -188,8 +188,8 @@ export default function ConfigView({ onSaved, serviceLock }) {
         <div className="card stack">
           <strong>Headless MCP service</strong>
           <p className="muted">
-            Launch with <code>npm run service</code> or the PG Explorer Service binary. Default in-house:
-            192.168.1.8:8080 (printsmith.copyquik.com:8080). JSON / MCP only.
+            MCP-only process (no HTML). Launch with <code>npm run service</code>. Do not use this for the shop UI —
+            the LAN workbench above is the usual production server. JSON / MCP only.
           </p>
           <div className="form-grid">
             <label>Service host / IP<input value={form.service.host} onChange={(e) => set("service.host", e.target.value)} /></label>

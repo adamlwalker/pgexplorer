@@ -1,5 +1,8 @@
 import { query } from "./db.js";
 import { SHOP_REPORTS, runShopReport } from "./shopReports.js";
+import { CRYSTAL_REPORTS, runCrystalReport } from "./crystalReports.js";
+import { reportQuery, PERIODS } from "./reportQuery.js";
+import { loadReportPrefs } from "./reportPrefs.js";
 
 export const REPORTS = [
   {
@@ -9,6 +12,7 @@ export const REPORTS = [
       "Posted invoices currently flagged onpendinglist, grouped by sales rep. Estimates are excluded.",
   },
   ...SHOP_REPORTS,
+  ...CRYSTAL_REPORTS,
   {
     id: "projected-sales-next-week",
     name: "Projected sales next week",
@@ -23,12 +27,23 @@ export const REPORTS = [
   },
 ];
 
-export async function runReport(id) {
-  if (id === "pending-list") return pendingList();
+export function listReports() {
+  const { hidden } = loadReportPrefs();
+  const hide = new Set(hidden);
+  return {
+    reports: REPORTS.map((r) => ({ ...r, hidden: hide.has(r.id) })),
+    periods: PERIODS,
+  };
+}
+
+export async function runReport(id, opts = {}) {
+  if (id === "pending-list") return pendingList(opts);
   if (id === "projected-sales-next-week") return projectedSales();
   if (id === "avg-days-to-pay") return avgDaysToPay();
-  const shop = await runShopReport(id);
+  const shop = await runShopReport(id, opts);
   if (shop) return shop;
+  const crystal = await runCrystalReport(id, opts);
+  if (crystal) return crystal;
   throw new Error(`Unknown report: ${id}`);
 }
 
@@ -135,9 +150,14 @@ export function assemblePendingList(rawRows, { today } = {}) {
   };
 }
 
-async function pendingList() {
-  const res = await query(PENDING_LIST_SQL);
-  return assemblePendingList(res.rows);
+async function pendingList(opts = {}) {
+  const { rows, truncated, max } = await reportQuery(PENDING_LIST_SQL, opts);
+  const report = assemblePendingList(rows);
+  if (truncated) {
+    report.truncated = true;
+    report.summary = `${report.summary} First ${max} shown — tick All matching records for the rest.`;
+  }
+  return report;
 }
 
 async function projectedSales() {

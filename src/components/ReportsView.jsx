@@ -17,7 +17,7 @@ function formatChartValue(v, unit) {
 
 function kpiText(k) {
   if (k.value == null) return "—";
-  if (k.money || k.label.toLowerCase().includes("total") && typeof k.value === "number") {
+  if (k.money || (k.label.toLowerCase().includes("total") && typeof k.value === "number")) {
     return `$${money(k.value)}`;
   }
   if (typeof k.value === "number") {
@@ -35,8 +35,18 @@ function exportPayload(report) {
   };
 }
 
+const DEFAULT_PERIODS = [
+  { id: "week", label: "Past week" },
+  { id: "month", label: "Past month" },
+  { id: "ytd", label: "Year to date" },
+];
+
 export default function ReportsView() {
   const [list, setList] = useState([]);
+  const [periods, setPeriods] = useState(DEFAULT_PERIODS);
+  const [period, setPeriod] = useState("month");
+  const [unlimited, setUnlimited] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [active, setActive] = useState(null);
   const [report, setReport] = useState(null);
   const [error, setError] = useState("");
@@ -46,8 +56,15 @@ export default function ReportsView() {
   const chartRef = useRef(null);
   const tabulatorRef = useRef(null);
 
+  async function loadList() {
+    const data = await api.reports();
+    const reports = Array.isArray(data) ? data : data.reports || [];
+    setList(reports);
+    if (data.periods?.length) setPeriods(data.periods);
+  }
+
   useEffect(() => {
-    api.reports().then(setList).catch((err) => setError(err.message));
+    loadList().catch((err) => setError(err.message));
   }, []);
 
   useEffect(() => {
@@ -65,7 +82,9 @@ export default function ReportsView() {
           title: report.columnTitles?.[field] || field,
           field,
           headerFilter: "input",
-          hozAlign: /total|sales|balance|amount|price|days|spend/.test(field) ? "right" : "left",
+          hozAlign: /total|sales|balance|amount|price|days|spend|cost|margin|qty|subtotal/.test(field)
+            ? "right"
+            : "left",
         })),
       });
     });
@@ -114,12 +133,22 @@ export default function ReportsView() {
     setError("");
     setActive(id);
     try {
-      setReport(await api.runReport(id));
+      setReport(await api.runReport(id, { period, unlimited }));
     } catch (err) {
       setError(err.message);
       setReport(null);
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function toggleHidden(id, hide) {
+    const hidden = list.filter((r) => (r.id === id ? hide : r.hidden)).map((r) => r.id);
+    try {
+      await api.saveReportPrefs(hidden);
+      await loadList();
+    } catch (err) {
+      setError(err.message);
     }
   }
 
@@ -138,26 +167,61 @@ export default function ReportsView() {
     }
   }
 
+  const visible = editing ? list : list.filter((r) => !r.hidden);
+
   return (
     <>
       <header className="topbar">
         <div>
           <h1>Reports</h1>
-          <p>One-click shop reports. Pending list is the same query as the Crystal print.</p>
+          <p>One-click shop reports from the live PrintSmith data. Date-span reports use the period below.</p>
         </div>
       </header>
       <div className="stage stack">
-        <div className="report-cards">
-          {list.map((r) => (
-            <button
-              key={r.id}
-              className={`report-card ${active === r.id ? "on" : ""}`}
+        <div className="report-toolbar">
+          <label>
+            Date range
+            <select value={period} disabled={busy} onChange={(e) => setPeriod(e.target.value)}>
+              {periods.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={unlimited}
               disabled={busy}
-              onClick={() => run(r.id)}
-            >
-              <strong>{r.name}</strong>
-              <span>{r.description}</span>
-            </button>
+              onChange={(e) => setUnlimited(e.target.checked)}
+            />
+            All matching records (no max)
+          </label>
+          <button className={`btn ghost${editing ? " on" : ""}`} onClick={() => setEditing((v) => !v)}>
+            {editing ? "Done editing" : "Edit reports"}
+          </button>
+        </div>
+        <div className="report-cards">
+          {visible.map((r) => (
+            <div key={r.id} className={`report-card-wrap${r.hidden ? " is-hidden" : ""}`}>
+              <button
+                className={`report-card ${active === r.id ? "on" : ""}`}
+                disabled={busy || editing}
+                onClick={() => run(r.id)}
+              >
+                <strong>
+                  {r.name}
+                  {r.period ? <em className="period-tag">date range</em> : null}
+                </strong>
+                <span>{r.description}</span>
+              </button>
+              {editing && (
+                <button className="btn ghost hide-btn" onClick={() => toggleHidden(r.id, !r.hidden)}>
+                  {r.hidden ? "Show" : "Hide"}
+                </button>
+              )}
+            </div>
           ))}
         </div>
         {busy && <div className="status-line">Running report…</div>}
@@ -170,9 +234,14 @@ export default function ReportsView() {
                 <h2>{report.title}</h2>
                 {report.period && <div className="pending-period">{report.period}</div>}
               </div>
-              <div className="muted">{report.rows?.length || 0} rows</div>
+              <div className="muted">
+                {report.rows?.length || 0} rows
+                {report.truncated ? " (capped)" : ""}
+              </div>
             </div>
-            <p className="muted" style={{ margin: 0 }}>{report.summary}</p>
+            <p className="muted" style={{ margin: 0 }}>
+              {report.summary}
+            </p>
             <div className="kpi-row">
               {(report.kpis || []).map((k) => (
                 <div className="kpi" key={k.label}>

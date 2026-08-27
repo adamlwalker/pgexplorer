@@ -133,9 +133,13 @@ config/local.json
 config/mapping.json
 config/service.lock
 config/ask-history.json
+config/reports-prefs.json
 config/backups.json
 release/
 backups/
+data/
+logs/
+.DS_Store
 *.backup
 postgres.backup
 

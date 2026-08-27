@@ -4,7 +4,7 @@ import { LOCK_PATH, loadAppConfig } from "./config.js";
 export function serviceUrl() {
   const cfg = loadAppConfig();
   const host = cfg.service.host || "127.0.0.1";
-  const port = cfg.service.port || cfg.server.port || 8080;
+  const port = cfg.service.port || cfg.server.port || 3000;
   return `http://${host}:${port}`;
 }
 

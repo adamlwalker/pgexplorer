@@ -77,7 +77,7 @@ Tester: _______________
 
 | # | Step | Expected | P/F |
 |---|---|---|---|
-| 6.1 | From another machine, open `http://printsmith.copyquik.com:8080` (or the advertise host) | UI loads if serve-UI is on | |
+| 6.1 | From another machine, open `http://printsmith.copyquik.com:3000` (or the advertise host) | UI loads if serve-UI is on | |
 | 6.2 | Turn serve-UI off, restart, retry | UI should not be offered (API/MCP may remain) | |
 
 ## 7. Headless MCP
@@ -114,8 +114,8 @@ Tester: _______________
 | 9.1 | Mac Tahoe first launch | Gatekeeper / “app from unidentified developer” — Open Anyway | |
 | 9.2 | Mac sleep / wake | Ollama and DB reconnect; Today date still correct | |
 | 9.3 | Windows 11 SmartScreen | More info → Run anyway on unsigned NSIS | |
-| 9.4 | Windows firewall | Allow Node/Electron on 8080 for LAN UI | |
-| 9.5 | Port 8080 already used (IIS, other) | Bind error in log; change port in Configuration | |
+| 9.4 | Windows firewall | Allow Node on 3000 for LAN UI | |
+| 9.5 | Port 3000 already used | Bind error in log; change port in Configuration | |
 | 9.6 | Postgres not running | Test connection fails; UI stays up | |
 | 9.7 | Wrong DB name `printsmith_db` vs Docker `mydb` | Connection error until config matches | |
 | 9.8 | Empty result set | “0 rows”, no crash, no blank chart error | |
@@ -123,7 +123,7 @@ Tester: _______________
 | 9.10 | Clock skew / DST | Month axis still labeled with calendar month | |
 | 9.11 | External LLM timeout | Error string, not a hung window | |
 | 9.12 | Service killed in Task Manager / Activity Monitor | Lock file should clear on next start; desktop not stuck | |
-| 9.13 | Two copies of the app | Second bind on 8080 fails — only one listener | |
+| 9.13 | Two copies of the app | Second bind on 3000 fails — only one listener | |
 | 9.14 | `takenby` null vs “Counter ” with spaces | Alert uses `lower(takenby)` exact tokens; extra spaces will miss — note it | |
 | 9.15 | Customer named “KEYWORD Widgets” | Must be excluded from 90-day alert | |
 

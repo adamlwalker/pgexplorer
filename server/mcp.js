@@ -2,7 +2,7 @@ import { PROTOCOL_VERSION } from "./config.js";
 import { ask, runSelect } from "./agent.js";
 import { loadSchema, listTablesBrief } from "./schema.js";
 import { loadMapping } from "./mapping.js";
-import { REPORTS, runReport } from "./reports.js";
+import { listReports, runReport } from "./reports.js";
 import { loadAlerts, runAlert, alertHistory } from "./alerts.js";
 import { assertSafeSelect } from "./sql.js";
 
@@ -67,7 +67,11 @@ const TOOLS = [
     description: "Run a canned report by id.",
     inputSchema: {
       type: "object",
-      properties: { id: { type: "string" } },
+      properties: {
+        id: { type: "string" },
+        period: { type: "string", description: "week | month | ytd for date-span reports" },
+        unlimited: { type: "boolean", description: "Return all matching rows (no 500 cap)" },
+      },
       required: ["id"],
     },
   },
@@ -130,9 +134,9 @@ async function callTool(name, args = {}) {
     case "get_mapping":
       return loadMapping();
     case "list_reports":
-      return REPORTS;
+      return listReports();
     case "run_report":
-      return runReport(args.id);
+      return runReport(args.id, { period: args.period, unlimited: Boolean(args.unlimited) });
     case "list_alerts":
       return { alerts: loadAlerts(), history: alertHistory() };
     case "run_alert": {

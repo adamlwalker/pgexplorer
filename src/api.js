@@ -38,15 +38,22 @@ export const api = {
   saveAlerts: (alerts) => json("/api/alerts", { method: "PUT", body: JSON.stringify({ alerts }) }),
   runAlert: (id) => json(`/api/alerts/${encodeURIComponent(id)}/run`, { method: "POST", body: "{}" }),
   reports: () => json("/api/reports"),
-  runReport: (id) => json(`/api/reports/${encodeURIComponent(id)}`, { method: "POST", body: "{}" }),
+  runReport: (id, body = {}) =>
+    json(`/api/reports/${encodeURIComponent(id)}`, { method: "POST", body: JSON.stringify(body) }),
+  saveReportPrefs: (hidden) => json("/api/reports/prefs", { method: "PUT", body: JSON.stringify({ hidden }) }),
   backup: () => json("/api/backup"),
   useBackupSource: (source) => json("/api/backup/use", { method: "POST", body: JSON.stringify({ source }) }),
   askHistory: () => json("/api/ask-history"),
   clearAskHistory: () => json("/api/ask-history", { method: "DELETE" }),
+  rag: () => json("/api/rag"),
 };
 
-export function askStream(question, handlers) {
-  return streamPost("/api/ask", { question }, handlers);
+export function askStream(question, handlers, opts = {}) {
+  return streamPost(
+    "/api/ask",
+    { question, printsmithQuestion: Boolean(opts.printsmithQuestion) },
+    handlers
+  );
 }
 
 export function pullModelStream(name, handlers) {

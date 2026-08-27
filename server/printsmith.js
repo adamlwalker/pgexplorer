@@ -27,6 +27,8 @@ export const CORE_TABLES = [
   "preferencespricingmethod",
   "chargedefinition",
   "pricingrecord",
+  "apimessages",
+  "journal",
 ];
 
 export const OUTSIDE_SALES_CATEGORIES = ["Brokered Printing", "Outside Bindery"];
@@ -210,6 +212,9 @@ WORDS
 - estimator → preferencespricingmethod.estimator (SheetPressDefinitions, ColorCopierDefinitions, Signage, BlankStock, OutsideServices, …)
 - walk-in → a.walkin OR a.accountid = '1'
 - contact phone via party_comlinks (party_id, comlinks_id) not comlink.party_id alone
+- api message / apimessages / API log → apimessages (PrintSmith REST log). Newest first by created. Never treat this as customer spend.
+- "last N <things>" with no days/months word → LIMIT N newest rows of that thing, NOT "past N days of sales"
+- journal / journal entry → journal (not invoices). Newest id first.
 
 POSTED INVOICES (use this unless they ask for estimates)
 FROM invoicebase i
@@ -264,6 +269,9 @@ party p    — id, firstname, lastname
 comlink cl — type, value, isdeleted   (join party_comlinks: party_id, comlinks_id)
 address addr — name (Account on tickets), street1, street2, city, state, zip, email, phone
 salesrep sr  — id, name, isdeleted
+apimessages — id, created, reqmethod, url, messageid, isretry, retrycount, retrystatus, reqpayload, resppayload
+  REST request log. Last N API messages → ORDER BY created DESC, id DESC LIMIT N. Do not use invoicebase.
+journal j — id, name, description, referencenumber, total, username, account_id, invoice_id, isdeleted
 
 JOINS
 category: JOIN usedsalescategory usc ON usc.parentinvoice_id = i.id AND COALESCE(usc.isdeleted,false)=false
@@ -299,7 +307,10 @@ Q: invoices for accounts named volvo this month
 {"sql":"SELECT a.title AS customer, a.accountid AS customer_number, i.invoicenumber AS invoice_number, i.name AS invoice_title, ROUND(i.grandtotal::numeric, 2) AS amount, i.pickupdate AS invoice_date, i.takenby FROM invoicebase i JOIN invoice inv ON inv.id = i.id AND COALESCE(inv.isdeleted, false) = false JOIN account a ON a.id = i.account_id AND COALESCE(a.isdeleted, false) = false WHERE COALESCE(i.voided, false) = false AND COALESCE(i.isdeleted, false) = false AND a.title ILIKE '%volvo%' AND i.pickupdate >= date_trunc('month', CURRENT_DATE) ORDER BY i.pickupdate DESC","title":"Volvo invoices this month","insightHint":"List tickets.","chart":null}
 
 Q: open estimates
-{"sql":"SELECT a.title AS customer, i.invoicenumber AS estimate_number, i.name AS title, ROUND(i.grandtotal::numeric, 2) AS amount, i.invoicecreated AS created, i.status, i.wanteddate FROM invoicebase i JOIN estimate e ON e.id = i.id AND COALESCE(e.isdeleted, false) = false JOIN account a ON a.id = i.account_id AND COALESCE(a.isdeleted, false) = false WHERE COALESCE(i.isdeleted, false) = false AND COALESCE(i.voided, false) = false AND COALESCE(i.status, '') NOT IN ('Won','Lost') ORDER BY i.invoicecreated DESC","title":"Open estimates","insightHint":"Quotes not marked Won or Lost.","chart":null}`;
+{"sql":"SELECT a.title AS customer, i.invoicenumber AS estimate_number, i.name AS title, ROUND(i.grandtotal::numeric, 2) AS amount, i.invoicecreated AS created, i.status, i.wanteddate FROM invoicebase i JOIN estimate e ON e.id = i.id AND COALESCE(e.isdeleted, false) = false JOIN account a ON a.id = i.account_id AND COALESCE(a.isdeleted, false) = false WHERE COALESCE(i.isdeleted, false) = false AND COALESCE(i.voided, false) = false AND COALESCE(i.status, '') NOT IN ('Won','Lost') ORDER BY i.invoicecreated DESC","title":"Open estimates","insightHint":"Quotes not marked Won or Lost.","chart":null}
+
+Q: last 10 api messages
+{"sql":"SELECT id, created, reqmethod AS method, url, messageid AS message_id, isretry AS is_retry, retrycount AS retry_count, retrystatus AS retry_status, LEFT(COALESCE(reqpayload, ''), 240) AS request, LEFT(COALESCE(resppayload, ''), 240) AS response FROM apimessages ORDER BY created DESC NULLS LAST, id DESC LIMIT 10","title":"Last 10 API messages","insightHint":"PrintSmith REST log, not sales.","chart":null}`;
 
 export function printsmithPromptBlock() {
   return `${CATALOG}\n\n${EXAMPLES}`;

@@ -1,4 +1,4 @@
-import { query } from "./db.js";
+import { reportQuery, periodWhere, periodLabel } from "./reportQuery.js";
 
 const POSTED = `
 FROM invoicebase i
@@ -37,24 +37,26 @@ export const SHOP_REPORTS = [
   },
   {
     id: "new-customers",
-    name: "New customers this month",
-    description: "Accounts created this month, excluding walk-ins and prospects.",
+    name: "New customers",
+    description: "Accounts created in the date range, excluding walk-ins and prospects.",
+    period: true,
   },
   {
     id: "sales-by-rep",
     name: "Sales by sales rep",
-    description: "Posted invoice totals this month, grouped by sales rep (pickup date).",
+    description: "Posted invoice totals in the date range, grouped by sales rep (pickup date).",
+    period: true,
   },
 ];
 
-export async function runShopReport(id) {
-  if (id === "overdue-pending") return overduePending();
-  if (id === "press-schedule") return pressSchedule();
-  if (id === "stock-schedule") return stockSchedule();
-  if (id === "pending-by-category") return pendingByCategory();
-  if (id === "pending-deposits") return pendingDeposits();
-  if (id === "new-customers") return newCustomers();
-  if (id === "sales-by-rep") return salesByRep();
+export async function runShopReport(id, opts = {}) {
+  if (id === "overdue-pending") return overduePending(opts);
+  if (id === "press-schedule") return pressSchedule(opts);
+  if (id === "stock-schedule") return stockSchedule(opts);
+  if (id === "pending-by-category") return pendingByCategory(opts);
+  if (id === "pending-deposits") return pendingDeposits(opts);
+  if (id === "new-customers") return newCustomers(opts);
+  if (id === "sales-by-rep") return salesByRep(opts);
   return null;
 }
 
@@ -66,8 +68,8 @@ function moneyRows(rows, fields) {
   });
 }
 
-async function overduePending() {
-  const res = await query(`
+async function overduePending(opts = {}) {
+  const { rows: raw, truncated, max } = await reportQuery(`
     SELECT
       i.invoicenumber AS invoice_number,
       COALESCE(NULLIF(addr.name, ''), a.title) AS customer,
@@ -88,14 +90,15 @@ async function overduePending() {
       AND i.wanteddate IS NOT NULL
       AND i.wanteddate::date < CURRENT_DATE
     ORDER BY i.wanteddate, i.invoicenumber
-  `);
-  const rows = moneyRows(res.rows, ["total"]);
+  `, opts);
+  const rows = moneyRows(raw, ["total"]);
   const total = rows.reduce((s, r) => s + r.total, 0);
   return {
     id: "overdue-pending",
     title: "Overdue pending invoices",
     period: "Wanted date before today",
-    summary: `${rows.length} pending invoices past their wanted date.`,
+    truncated: Boolean(truncated),
+    summary: `${rows.length} pending invoices past their wanted date.${truncated ? ` First ${max} shown.` : ""}`,
     kpis: [
       { label: "Invoices", value: rows.length },
       { label: "Total", value: total, money: true },
@@ -117,8 +120,8 @@ async function overduePending() {
   };
 }
 
-async function pressSchedule() {
-  const res = await query(`
+async function pressSchedule(opts = {}) {
+  const { rows: raw, truncated, max } = await reportQuery(`
     SELECT
       i.invoicenumber AS invoice_number,
       COALESCE(NULLIF(addr.name, ''), '') AS customer,
@@ -144,13 +147,14 @@ async function pressSchedule() {
       AND parentjob.pricingpressdefinition_id IS NOT NULL
       AND jb.id IS NOT NULL
     ORDER BY i.wanteddate, i.invoicenumber, jb.jobindex
-  `);
+  `, opts);
   return {
     id: "press-schedule",
     title: "Press schedule",
     period: "Pending, not completed, press assigned",
-    summary: `${res.rows.length} open press jobs on the pending list.`,
-    kpis: [{ label: "Jobs", value: res.rows.length }],
+    truncated: Boolean(truncated),
+    summary: `${raw.length} open press jobs on the pending list.${truncated ? ` First ${max} shown.` : ""}`,
+    kpis: [{ label: "Jobs", value: raw.length }],
     columns: ["invoice_number", "customer", "wanted", "ready", "job", "qty", "press", "estimator", "bind_price", "prep_price"],
     columnTitles: {
       invoice_number: "Invoice",
@@ -164,12 +168,12 @@ async function pressSchedule() {
       bind_price: "Bindery $",
       prep_price: "Prepress $",
     },
-    rows: moneyRows(res.rows, ["bind_price", "prep_price"]),
+    rows: moneyRows(raw, ["bind_price", "prep_price"]),
   };
 }
 
-async function stockSchedule() {
-  const res = await query(`
+async function stockSchedule(opts = {}) {
+  const { rows: raw, truncated, max } = await reportQuery(`
     SELECT
       i.invoicenumber AS invoice_number,
       COALESCE(NULLIF(addr.name, ''), '') AS customer,
@@ -194,13 +198,14 @@ async function stockSchedule() {
       AND COALESCE(i.onpendinglist, false) = true
       AND COALESCE(i.completed, false) = false
     ORDER BY i.wanteddate, i.invoicenumber, jb.jobindex
-  `);
+  `, opts);
   return {
     id: "stock-schedule",
     title: "Stock schedule",
     period: "Pending, not completed, stock assigned",
-    summary: `${res.rows.length} open jobs that need stock pulled.`,
-    kpis: [{ label: "Jobs", value: res.rows.length }],
+    truncated: Boolean(truncated),
+    summary: `${raw.length} open jobs that need stock pulled.${truncated ? ` First ${max} shown.` : ""}`,
+    kpis: [{ label: "Jobs", value: raw.length }],
     columns: ["invoice_number", "customer", "wanted", "job", "qty", "stock", "parent_size", "estimator", "bind_price", "prep_price"],
     columnTitles: {
       invoice_number: "Invoice",
@@ -214,12 +219,12 @@ async function stockSchedule() {
       bind_price: "Bindery $",
       prep_price: "Prepress $",
     },
-    rows: moneyRows(res.rows, ["bind_price", "prep_price"]),
+    rows: moneyRows(raw, ["bind_price", "prep_price"]),
   };
 }
 
-async function pendingByCategory() {
-  const res = await query(`
+async function pendingByCategory(opts = {}) {
+  const { rows: raw, truncated, max } = await reportQuery(`
     SELECT
       a.title AS customer,
       i.invoicenumber AS invoice_number,
@@ -236,13 +241,14 @@ async function pendingByCategory() {
       AND COALESCE(i.onpendinglist, false) = true
     GROUP BY a.title, i.invoicenumber, i.name, sr.name, sc.name
     ORDER BY a.title, i.invoicenumber, sc.name
-  `);
-  const rows = moneyRows(res.rows, ["amount"]);
+  `, opts);
+  const rows = moneyRows(raw, ["amount"]);
   return {
     id: "pending-by-category",
     title: "Pending by sales category",
     period: "Currently on pending list",
-    summary: `${rows.length} category lines on pending invoices.`,
+    truncated: Boolean(truncated),
+    summary: `${rows.length} category lines on pending invoices.${truncated ? ` First ${max} shown.` : ""}`,
     kpis: [
       { label: "Lines", value: rows.length },
       { label: "Amount", value: rows.reduce((s, r) => s + r.amount, 0), money: true },
@@ -261,8 +267,8 @@ async function pendingByCategory() {
   };
 }
 
-async function pendingDeposits() {
-  const res = await query(`
+async function pendingDeposits(opts = {}) {
+  const { rows: raw, truncated, max } = await reportQuery(`
     SELECT
       CASE WHEN a.accountid = '1' OR COALESCE(a.title, '') = '' THEN '<<< Walk-In >>>' ELSE a.title END AS customer,
       i.invoicenumber AS invoice_number,
@@ -282,13 +288,14 @@ async function pendingDeposits() {
       AND COALESCE(i.onpendinglist, false) = true
       AND COALESCE(d.amount, 0) <> 0
     ORDER BY i.invoicenumber, d.depositnumber
-  `);
-  const rows = moneyRows(res.rows, ["amount_due", "grandtotal", "deposit_amount"]);
+  `, opts);
+  const rows = moneyRows(raw, ["amount_due", "grandtotal", "deposit_amount"]);
   return {
     id: "pending-deposits",
     title: "Deposits on pending invoices",
     period: "Currently on pending list",
-    summary: `${rows.length} deposit lines on pending tickets.`,
+    truncated: Boolean(truncated),
+    summary: `${rows.length} deposit lines on pending tickets.${truncated ? ` First ${max} shown.` : ""}`,
     kpis: [
       { label: "Deposits", value: rows.length },
       { label: "Deposit $", value: rows.reduce((s, r) => s + r.deposit_amount, 0), money: true },
@@ -321,8 +328,9 @@ async function pendingDeposits() {
   };
 }
 
-async function newCustomers() {
-  const res = await query(`
+async function newCustomers(opts = {}) {
+  const period = opts.period;
+  const { rows, truncated, max } = await reportQuery(`
     SELECT
       a.title AS customer,
       a.accountid AS customer_number,
@@ -340,16 +348,16 @@ async function newCustomers() {
     WHERE COALESCE(a.isdeleted, false) = false
       AND COALESCE(a.walkin, false) = false
       AND COALESCE(a.prospect, false) = false
-      AND a.accountcreateddate >= date_trunc('month', CURRENT_DATE)
-      AND a.accountcreateddate < date_trunc('month', CURRENT_DATE) + INTERVAL '1 month'
+      AND ${periodWhere("a.accountcreateddate", period)}
     ORDER BY a.accountcreateddate DESC, a.title
-  `);
+  `, opts);
   return {
     id: "new-customers",
-    title: "New customers this month",
-    period: "accountcreateddate in the current month",
-    summary: `${res.rows.length} new accounts this month (walk-ins and prospects excluded).`,
-    kpis: [{ label: "Accounts", value: res.rows.length }],
+    title: "New customers",
+    period: `${periodLabel(period)} · account created`,
+    truncated: Boolean(truncated),
+    summary: `${rows.length} new accounts (${periodLabel(period).toLowerCase()}; walk-ins and prospects excluded).${truncated ? ` First ${max} shown.` : ""}`,
+    kpis: [{ label: "Accounts", value: rows.length }],
     columns: ["customer", "customer_number", "created", "salesrep", "street1", "city", "state", "zip", "phone", "email"],
     columnTitles: {
       customer: "Customer",
@@ -363,12 +371,13 @@ async function newCustomers() {
       phone: "Phone",
       email: "Email",
     },
-    rows: res.rows,
+    rows,
   };
 }
 
-async function salesByRep() {
-  const res = await query(`
+async function salesByRep(opts = {}) {
+  const period = opts.period;
+  const { rows: raw, truncated, max } = await reportQuery(`
     SELECT
       COALESCE(sr.name, '(none)') AS salesrep,
       COUNT(*)::int AS invoices,
@@ -377,16 +386,16 @@ async function salesByRep() {
     ${POSTED}
     LEFT JOIN salesrep sr ON sr.id = i.salesrep_id
     WHERE ${POSTED_WHERE}
-      AND i.pickupdate >= date_trunc('month', CURRENT_DATE)
-      AND i.pickupdate < date_trunc('month', CURRENT_DATE) + INTERVAL '1 month'
+      AND ${periodWhere("i.pickupdate", period)}
     GROUP BY COALESCE(sr.name, '(none)')
     ORDER BY SUM(i.grandtotal) DESC
-  `);
-  const rows = moneyRows(res.rows, ["subtotal", "grandtotal"]);
+  `, opts);
+  const rows = moneyRows(raw, ["subtotal", "grandtotal"]);
   return {
     id: "sales-by-rep",
-    title: "Sales by sales rep this month",
-    period: "Posted invoices, pickup date this month",
+    title: "Sales by sales rep",
+    period: `${periodLabel(period)} · pickup date`,
+    truncated: Boolean(truncated),
     summary: `${rows.reduce((s, r) => s + Number(r.invoices || 0), 0)} invoices across ${rows.length} sales reps.`,
     kpis: [
       { label: "Reps", value: rows.length },

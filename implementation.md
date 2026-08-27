@@ -24,7 +24,7 @@ Written against `changes.md` and the earlier SRS. Product name: **PG Explorer** 
 - LLM provider: local Ollama **or** external OpenAI-compatible (disables local)
 - Temperature + context window
 - Network listen host/port, advertise host (`printsmith.copyquik.com`), serve-UI toggle (on by default)
-- Headless listen host/port (`192.168.1.8:8080`)
+- LAN listen host/port (`0.0.0.0:3000`, advertised `printsmith.copyquik.com`)
 - Auth: none, basic (single user), single-tenant Entra ID (tenant, client, secret, redirect)
 
 ### Ollama

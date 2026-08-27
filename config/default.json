@@ -39,13 +39,13 @@
   },
   "server": {
     "host": "0.0.0.0",
-    "port": 8080,
+    "port": 3000,
     "advertiseHost": "printsmith.copyquik.com",
     "serveUi": true
   },
   "service": {
     "host": "192.168.1.8",
-    "port": 8080
+    "port": 3000
   },
   "auth": {
     "mode": "none",
@@ -57,7 +57,7 @@
       "tenantId": "",
       "clientId": "",
       "clientSecret": "",
-      "redirectUri": "http://localhost:8080/api/auth/entra/callback"
+      "redirectUri": "http://localhost:3000/api/auth/entra/callback"
     }
   }
 }

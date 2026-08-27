@@ -12,8 +12,12 @@ export function compileIntent(question, mapping) {
     firstNumber(q, /(?:past|last|previous)\s+(\d{1,3})\s+days?/) ??
     (/\b30\s+days?\b/.test(q) ? 30 : null);
 
+  const last = parseLastN(q);
+  const lastPlan = lastNIntent(mapping, last, q);
+  if (lastPlan) return lastPlan;
+
   const wantsCustomers = /\bcustomers?\b|\baccounts?\b|\bclients?\b/.test(q);
-  const wantsInvoices = /\binvoices?\b|\bpurchases?\b|\bjobs?\b/.test(q);
+  const wantsInvoices = /\binvoices?\b|\bpurchases?\b/.test(q);
   const spendThresh = /\bspent\b|\bspend\b|\bspending\b/.test(q) && amount && days;
 
   if (wantsCustomers && wantsInvoices && spendThresh) {
@@ -65,7 +69,8 @@ export function compileIntent(question, mapping) {
   if (
     (/\btop\s+\d+\s+customers?\b/.test(q) ||
       (/\b(top|biggest|highest)\b/.test(q) && wantsCustomers && /\b(spend|spent|sales)\b/.test(q))) &&
-    !spendThresh
+    !spendThresh &&
+    !isNonSalesEntity(q)
   ) {
     const n = firstNumber(q, /\btop\s+(\d{1,3})\b/) || 10;
     if (wantsContacts) return topCustomersWithContacts(mapping, n, q);
@@ -103,7 +108,203 @@ export function compileIntent(question, mapping) {
 }
 
 function normalize(q) {
-  return String(q || "").toLowerCase().replace(/\s+/g, " ").trim();
+  return String(q || "")
+    .toLowerCase()
+    .replace(/[?!.]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function isNonSalesEntity(q) {
+  return (
+    /\bapimessages?\b|\bapi\s*messages?\b|\bapi\s*logs?\b|\bapi\s*calls?\b|\bapi\s*requests?\b/.test(q) ||
+    /\bjournals?\b|\bjournal entries\b/.test(q) ||
+    /\bdeposits?\b/.test(q) ||
+    /\b(user)?events?\b|\blogs?\b/.test(q)
+  );
+}
+
+function parseLastN(q) {
+  const m = String(q).match(/\b(?:last|latest|recent)\s+(\d{1,3})\s+([a-z][a-z0-9_ ]+?)\s*$/);
+  if (!m) return null;
+  const noun = m[2].trim();
+  if (/^(days?|weeks?|months?|years?|hours?)$/.test(noun)) return null;
+  const n = Math.min(200, Math.max(1, Number(m[1])));
+  return { n, noun };
+}
+
+function lastNIntent(mapping, last, q) {
+  const noun = last?.noun || "";
+  const n = last?.n;
+  if (/\bapimessages?\b|\bapi\s*messages?\b|\bapi\s*logs?\b|\bapi\s*calls?\b|\bapi\s*requests?\b/.test(q) || /api\s*messages?/.test(noun) || /^apimessages?$/.test(noun.replace(/\s+/g, ""))) {
+    return apiMessagesIntent(n || firstNumber(q, /\b(\d{1,3})\b/) || 25);
+  }
+  if (last && (/journals?/.test(noun) || /journal entries/.test(noun))) return recentJournalsIntent(n);
+  if (last && /^deposits?$/.test(noun)) return recentDepositsIntent(n);
+  if (last && /^jobs?$/.test(noun)) return recentJobsIntent(n);
+  if (last && /^(invoices?|purchases?)$/.test(noun)) return recentInvoices(mapping, n);
+  if (last && /^(estimates?|quotes?)$/.test(noun)) return recentEstimatesIntent(mapping, n);
+  if (last && /^(customers?|accounts?|clients?)$/.test(noun) && !/\b(spend|spent|sales|top)\b/.test(q)) {
+    return recentCustomersIntent(n);
+  }
+  return null;
+}
+
+function apiMessagesIntent(n) {
+  const sql = `
+SELECT
+  id,
+  created,
+  reqmethod AS method,
+  url,
+  messageid AS message_id,
+  isretry AS is_retry,
+  retrycount AS retry_count,
+  retrystatus AS retry_status,
+  LEFT(COALESCE(reqpayload, ''), 240) AS request,
+  LEFT(COALESCE(resppayload, ''), 240) AS response
+FROM apimessages
+ORDER BY created DESC NULLS LAST, id DESC
+LIMIT ${n}
+`.trim();
+  return {
+    sql,
+    title: `Last ${n} API messages`,
+    insightHint: "PrintSmith REST log (apimessages). Newest first. Payloads truncated.",
+    chart: null,
+    source: "mapping-intent",
+  };
+}
+
+function recentJournalsIntent(n) {
+  const sql = `
+SELECT
+  j.id,
+  j.name,
+  j.description,
+  j.referencenumber AS reference,
+  ROUND(COALESCE(j.total, 0)::numeric, 2) AS total,
+  a.title AS customer,
+  j.username
+FROM journal j
+LEFT JOIN account a ON a.id = j.account_id
+WHERE COALESCE(j.isdeleted, false) = false
+ORDER BY j.id DESC
+LIMIT ${n}
+`.trim();
+  return {
+    sql,
+    title: `Last ${n} journal entries`,
+    insightHint: "journal table, newest id first — not customer spend.",
+    chart: null,
+    source: "mapping-intent",
+  };
+}
+
+function recentDepositsIntent(n) {
+  const sql = `
+SELECT
+  d.date,
+  d.depositnumber AS deposit_no,
+  ROUND(COALESCE(d.amount, 0)::numeric, 2) AS amount,
+  d.referencenumber AS reference,
+  i.invoicenumber AS invoice_number,
+  COALESCE(NULLIF(addr.name, ''), a.title) AS customer
+FROM depositentry d
+LEFT JOIN invoicebase i ON i.id = d.parentinvoice_id
+LEFT JOIN account a ON a.id = i.account_id
+LEFT JOIN address addr ON addr.id = i.billtoaddress_id
+WHERE COALESCE(d.isdeleted, false) = false
+ORDER BY d.date DESC NULLS LAST, d.id DESC
+LIMIT ${n}
+`.trim();
+  return {
+    sql,
+    title: `Last ${n} deposits`,
+    insightHint: "depositentry by date, not invoice spend rankings.",
+    chart: null,
+    source: "mapping-intent",
+  };
+}
+
+function recentJobsIntent(n) {
+  const sql = `
+SELECT
+  i.invoicenumber AS invoice_number,
+  COALESCE(NULLIF(addr.name, ''), a.title) AS customer,
+  jb.description AS job,
+  jb.qtyordered AS qty,
+  i.wanteddate AS wanted,
+  i.invoicecreated AS created
+FROM jobbase jb
+JOIN invoicebase i ON i.id = jb.parentinvoice_id
+JOIN invoice inv ON inv.id = i.id AND COALESCE(inv.isdeleted, false) = false
+LEFT JOIN account a ON a.id = i.account_id
+LEFT JOIN address addr ON addr.id = i.billtoaddress_id
+WHERE COALESCE(jb.isdeleted, false) = false
+  AND COALESCE(i.voided, false) = false
+  AND COALESCE(i.isdeleted, false) = false
+ORDER BY i.invoicecreated DESC NULLS LAST, jb.id DESC
+LIMIT ${n}
+`.trim();
+  return {
+    sql,
+    title: `Last ${n} jobs`,
+    insightHint: "Parent jobs on posted invoices, newest tickets first.",
+    chart: null,
+    source: "mapping-intent",
+  };
+}
+
+function recentEstimatesIntent(mapping, n) {
+  const c = mapping.entities.customer;
+  const i = mapping.entities.invoice;
+  const alias = i.alias || "i";
+  const sql = `
+SELECT
+  a.${c.nameColumn} AS customer,
+  ${alias}.${i.numberColumn} AS estimate_number,
+  ${alias}.${i.titleColumn} AS title,
+  ROUND(${alias}.${i.amountColumn}::numeric, 2) AS amount,
+  ${alias}.invoicecreated AS created,
+  ${alias}.status
+FROM ${i.table} ${alias}
+JOIN estimate e ON e.id = ${alias}.id AND COALESCE(e.isdeleted, false) = false
+JOIN ${c.table} a ON a.${c.idColumn} = ${alias}.${i.customerFk}
+WHERE COALESCE(${alias}.isdeleted, false) = false
+  AND COALESCE(${alias}.voided, false) = false
+ORDER BY ${alias}.invoicecreated DESC NULLS LAST
+LIMIT ${n}
+`.trim();
+  return {
+    sql,
+    title: `Last ${n} estimates`,
+    insightHint: "Newest quotes, not posted sales.",
+    chart: null,
+    source: "mapping-intent",
+  };
+}
+
+function recentCustomersIntent(n) {
+  const sql = `
+SELECT
+  a.title AS customer,
+  a.accountid AS customer_number,
+  a.accountcreateddate AS created,
+  a.walkin,
+  a.prospect
+FROM account a
+WHERE COALESCE(a.isdeleted, false) = false
+ORDER BY a.accountcreateddate DESC NULLS LAST, a.id DESC
+LIMIT ${n}
+`.trim();
+  return {
+    sql,
+    title: `Last ${n} customers`,
+    insightHint: "Newest accounts by accountcreateddate — not a spend ranking.",
+    chart: null,
+    source: "mapping-intent",
+  };
 }
 
 function firstNumber(q, re) {

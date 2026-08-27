@@ -1,17 +1,76 @@
 # PG Explorer
 
-PrintSmith MIS explorer: natural-language questions, read-only SQL, charts, alerts, canned reports, and an MCP server.
+PrintSmith MIS explorer: natural-language questions, read-only SQL, charts, alerts, canned reports, PrintSmith manuals (RAG), and an optional MCP server.
 
-The folder used to be `pqexplorer`. The product name is now **PG Explorer**.
+## Preferred production launch (this shop)
+
+LAN workbench **without Electron**. Serves the UI and API. Listen address comes from `config/local.json` (defaults: **0.0.0.0:3000**, advertised as `printsmith.copyquik.com`).
+
+```bat
+cd C:\pgexplorer
+npm install
+npm run build
+npm start
+```
+
+Open http://printsmith.copyquik.com:3000 (or http://192.168.1.8:3000).
+
+`npm start` is `node server/index.js`. On Windows do **not** use `NODE_ENV=production npm start` — that Unix env syntax fails in cmd/PowerShell. `npm start` after `npm run build` is enough; the UI is the `dist/` folder.
+
+### Windows auto-start (app + Ollama) — use this on the shop PC
+
+This is the durable way to run production. It survives reboot, a closed terminal, and Ollama dying after idle. Do **not** leave a manual `npm start` / `node server/index.js` running at the same time.
+
+1. Rebuild the UI if you just pulled or changed the front end: `npm run build`
+2. Stop any manual server on port 3000 (Task Manager → `node`, or close that terminal).
+3. Open **PowerShell as Administrator**, `cd C:\pgexplorer`, then:
+
+```bat
+npm run windows:install
+```
+
+That registers two restart-on-failure scheduled tasks (start at boot, restart after 1 minute if they crash):
+
+| Task | What it runs |
+|---|---|
+| `PGExplorer` | `node server\index.js` as SYSTEM, cwd `C:\pgexplorer`, port **3000** |
+| `PGExplorer-Ollama` | `ollama serve` (or turns an existing Ollama Windows service to Automatic + restart) |
+
+4. Check they are up:
+
+```bat
+npm run windows:status
+```
+
+You want `PGExplorer` and Ollama running, port **3000** and **11434** listening. Then open http://printsmith.copyquik.com:3000
+
+```bat
+npm run windows:uninstall
+```
+
+removes our scheduled tasks (it does not uninstall the official Ollama app).
+
+Logs: `logs/pgexplorer.log` (gitignored).
+
+If Ask shows **Ollama offline**, either the Ollama task is down (`npm run windows:status`) or something else is bound to 11434. Re-run `npm run windows:install` from an elevated prompt after Ollama is installed.
+
+## What not to launch for the shop UI
+
+| Command | Use |
+|---|---|
+| `npm start` | **Preferred.** LAN UI + API on port 3000 |
+| `npm run windows:install` | Same process, as a boot task with auto-restart |
+| `npm run service` | **MCP-only.** JSON/MCP, no HTML. Do not use this as the shop website |
+| `npm run start:app` / Electron | Optional desktop window. Not how the LAN server runs |
+| `npm run dev:web` | Development only (Vite :5173 + API :3000) |
 
 ## Prerequisites
 
 - Node 20+
-- Docker (optional local Postgres) or a reachable PrintSmith database
+- PrintSmith PostgreSQL **9.3** (queries avoid `FILTER` / `jsonb`)
 - [Ollama](https://ollama.com) for local models, **or** an OpenAI-compatible API
-- Electron is optional (browser works)
 
-Default database settings (change them in **Configuration**):
+Default database (change in **Configuration**):
 
 | Field | Default |
 |---|---|
@@ -20,68 +79,42 @@ Default database settings (change them in **Configuration**):
 | Database | `printsmith_db` |
 | User / password | `printsmith` / `printsmith` |
 
-The live shop database is **PostgreSQL 9.3**. Queries are written for that version (no `FILTER`, no `jsonb`).
+Production dumps are **not** in git. Use the **Backup** panel to snapshot live PrintSmith onto this machine.
 
-Production dumps are **not** in git or installers. Use the **Backup** panel to snapshot live PrintSmith onto this machine and restore it to local Docker (`127.0.0.1:5433` / `printsmith_local`). The sidebar shows how far that copy lags live.
-
-## Development (Mac or Windows)
+## Development
 
 ```bash
-docker compose -f docker_compose.yml up -d   # only if you use the bundled backup
 npm install
 npm test
-npm run dev:web          # API :8080 + UI :5173
-# or
-npm run dev              # same + Electron window
+npm run dev:web          # API :3000 + UI :5173
 ```
 
-Open http://127.0.0.1:5173 (or `http://<this-machine>:5173` from another PC on the LAN)
+Open http://127.0.0.1:5173 (Vite proxies `/api` to :3000). The PrintSmith map is baked in — go straight to **Ask**. Default local model is **phi4-mini**.
 
-First run: confirm **Configuration** (DB is already `127.0.0.1:5432` / `printsmith_db` / `printsmith`). The PrintSmith map is baked in — go straight to **Ask**. Default local model is **phi4-mini**.
+`npm run dev` is the same plus an Electron window.
 
-Dev UI binds on all interfaces (`http://<this-machine>:5173`) so other PCs on the LAN can use it. Production is `0.0.0.0:8080` (in-house: `printsmith.copyquik.com:8080`).
+## Ask modes
 
-## Production (from source)
+- **Ask the shop data** (default) — SQL against PrintSmith.
+- **Ask a PrintSmith question** (checkbox) — answers from `documents/*.pdf` only, no queries.
 
-```bash
-npm install
-npm run build
-NODE_ENV=production npm start
-```
+## MCP-only process
 
-Serves the UI and API on `0.0.0.0:8080` by default (in-house: `printsmith.copyquik.com:8080`). Electron:
-
-```bash
-npm run start:app
-```
-
-## Headless / MCP service
-
-Separate process. JSON and MCP only — no HTML.
+Separate from the LAN UI. JSON and MCP only — no HTML.
 
 ```bash
 npm run service
 ```
 
-- Listen defaults: `192.168.1.8:8080` (bound on `0.0.0.0` when that host is set)
-- MCP endpoint: `POST /mcp` (spec `2026-07-28`, Streamable HTTP, JSON-RPC)
-- Discover: `GET /mcp`
-
-If you launch the desktop client while the service is running, you only get Configuration plus **Stop headless mode**.
+- Uses `config` `service.host` / `service.port` (also 3000 by default; do not run this at the same time as `npm start`)
+- MCP: `POST /mcp` (spec `2026-07-28`)
 
 ## Packaged apps
 
 ```bash
-# macOS Tahoe (on a Mac)
-npm run dist:mac          # release/PG Explorer-*.dmg and .zip
-
-# Windows 11 (run on Windows, or use a Windows CI agent)
-npm run dist:win          # release/*.exe (NSIS) and .zip
+npm run dist:win          # Windows NSIS / zip (build on Windows)
+npm run dist:mac          # macOS dmg / zip (build on a Mac)
 ```
-
-Cross-compiling Windows from macOS is not reliable. Build Windows on Windows 11.
-
-After install, the app expects Node-less runtime with the bundled server. Keep Ollama installed on the machine if you use local models.
 
 ## Tests
 
@@ -90,6 +123,4 @@ npm test           # unit + MCP protocol (no DB required)
 npm run smoke      # live demo SQL against the connected database
 ```
 
-See [UAT.md](UAT.md) for the printable acceptance script, including Windows/Mac edge cases.
-
-See [implementation.md](implementation.md) for what shipped.
+See [UAT.md](UAT.md) for the acceptance script.

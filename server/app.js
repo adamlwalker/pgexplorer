@@ -20,11 +20,13 @@ import {
 } from "./llm.js";
 import { acceptSuggested, finalizeMapping, interpretSetupAnswer, setupContext } from "./setup.js";
 import { ask, runSelect } from "./agent.js";
+import { askDocs, ragStatus, ensureIndex } from "./rag.js";
 import { assertSafeSelect } from "./sql.js";
 import { authMiddleware, mountAuth } from "./auth.js";
 import { mountMcp } from "./mcp.js";
 import { loadAlerts, saveAlerts, runAlert, alertHistory, restartScheduler } from "./alerts.js";
-import { REPORTS, runReport } from "./reports.js";
+import { runReport, listReports } from "./reports.js";
+import { saveReportPrefs } from "./reportPrefs.js";
 import { lockAlive, requestStop } from "./lock.js";
 import { backupStatus, createSnapshot, deploySnapshot, useSource } from "./backup.js";
 import { loadAskHistory, rememberAsk, clearAskHistory } from "./history.js";
@@ -76,7 +78,17 @@ export function createApp({ mode = "desktop" } = {}) {
       serviceLock: lockAlive(),
       authMode: cfg.auth.mode,
       backup: await backupStatus().catch((err) => ({ error: err.message })),
+      rag: ragStatus(),
     });
+  });
+
+  app.get("/api/rag", async (_req, res) => {
+    try {
+      await ensureIndex();
+      res.json(ragStatus());
+    } catch (err) {
+      res.status(500).json({ ready: false, error: err.message, documents: [], chunks: 0 });
+    }
   });
 
   app.get("/api/config", (_req, res) => {
@@ -274,10 +286,15 @@ export function createApp({ mode = "desktop" } = {}) {
   app.post("/api/ask", async (req, res) => {
     const question = (req.body?.question || "").trim();
     if (!question) return res.status(400).json({ error: "question required" });
+    const printsmithQuestion = Boolean(req.body?.printsmithQuestion);
     const send = sse(res);
     try {
       send("history", { questions: rememberAsk(question) });
-      await ask(question, { onEvent: send, limit: req.body?.limit || 500 });
+      if (printsmithQuestion) {
+        await askDocs(question, { onEvent: send });
+      } else {
+        await ask(question, { onEvent: send, limit: req.body?.limit || 500 });
+      }
     } catch (err) {
       send("error", { error: err.message });
     } finally {
@@ -308,10 +325,18 @@ export function createApp({ mode = "desktop" } = {}) {
     }
   });
 
-  app.get("/api/reports", (_req, res) => res.json(REPORTS));
+  app.get("/api/reports", (_req, res) => res.json(listReports()));
+  app.put("/api/reports/prefs", (req, res) => {
+    res.json(saveReportPrefs({ hidden: req.body?.hidden || [] }));
+  });
   app.post("/api/reports/:id", async (req, res) => {
     try {
-      res.json(await runReport(req.params.id));
+      res.json(
+        await runReport(req.params.id, {
+          period: req.body?.period,
+          unlimited: Boolean(req.body?.unlimited),
+        })
+      );
     } catch (err) {
       res.status(400).json({ error: err.message });
     }

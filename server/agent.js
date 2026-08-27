@@ -32,6 +32,8 @@ Hard rules:
 - PostgreSQL 9.3: never use FILTER (WHERE ...); use SUM(CASE WHEN ... THEN x ELSE 0 END).
 - Contact people: contact ct ON ct.parentaccount_id = a.id; names on party p (p.id = ct.id).
   Contact street: party.address_id. Company street: a.billtoaddress_id (or invoice bill-to).
+- "last N <things>" without days/months means the N newest rows of that thing (LIMIT N), not "past N days of sales".
+- apimessages is the PrintSmith REST log. journal is journal entries. If they asked for messages, journals, jobs, deposits, logs, or events, query that table. Never substitute a customer-spend ranking.
 `;
 
 export async function planQuery(question) {
